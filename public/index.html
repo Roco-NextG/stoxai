@@ -621,6 +621,7 @@
       <div class="section-actions">
         <input class="search-input" type="text" placeholder="Buscar equipo o serial..." oninput="filterCal(this.value)">
         <button class="btn-secondary" onclick="exportData('cal')">📤 Exportar</button>
+        <button class="btn-secondary" onclick="openFotoEquipoModal()">📷 Alta por foto</button>
         <button class="btn-primary" onclick="openModal('add-equipo')">+ Registrar Equipo</button>
       </div>
     </div>
@@ -1138,6 +1139,57 @@
     <div class="modal-actions">
       <button class="btn-secondary" onclick="closeModal('add-equipo')">Cancelar</button>
       <button class="btn-primary" onclick="submitAddEquipo()">Registrar Equipo</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL ALTA EQUIPO POR FOTO -->
+<div class="modal-overlay" id="modal-foto-equipo">
+  <div class="modal">
+    <div class="modal-title">📷 Alta de equipo por foto</div>
+    <div class="modal-sub">Hasta 3 fotos: panel del equipo, placa de fábrica, etiqueta de código interno</div>
+    <div class="modal-body">
+      <div id="fe-step-fotos">
+        <input class="form-input" id="fe-input-fotos" type="file" accept="image/*" capture="environment" multiple onchange="handleFotoEquipoFiles(this.files)">
+        <div id="fe-previews" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;"></div>
+        <div id="fe-fotos-status" style="margin-top:8px;color:var(--text-dim,#888);font-size:13px;"></div>
+      </div>
+
+      <div id="fe-step-form" style="display:none;">
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Nombre del equipo</label><input class="form-input" id="fe-nombre" type="text"></div>
+          <div class="form-group"><label class="form-label">Tipo</label><input class="form-input" id="fe-tipo" type="text" placeholder="ej: multimetro, osciloscopio"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Marca</label><input class="form-input" id="fe-marca" type="text"></div>
+          <div class="form-group"><label class="form-label">Modelo</label><input class="form-input" id="fe-modelo" type="text"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Numero de Serie (fábrica)</label><input class="form-input" id="fe-serial" type="text"></div>
+          <div class="form-group"><label class="form-label">Código interno (lab)</label><input class="form-input" id="fe-code" type="text"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Ubicacion</label><input class="form-input" id="fe-ubicacion" type="text" placeholder="ej: LAB-A"></div>
+          <div class="form-group"><label class="form-label">Frecuencia de calibracion (dias)</label><input class="form-input" id="fe-frecuencia" type="number" placeholder="ej: 90, 180, 365" min="1"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Calibración</label>
+            <select class="form-input" id="fe-cal-tipo">
+              <option value="">Sin especificar</option>
+              <option value="externa">Externa</option>
+              <option value="interna">Interna</option>
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label">Proveedor de calibración</label><input class="form-input" id="fe-proveedor" type="text" placeholder="ej: Tradelab"></div>
+        </div>
+        <div id="fe-notas-ia" style="margin-top:4px;font-size:12px;color:var(--text-dim,#888);"></div>
+        <div id="fe-similar-box" style="display:none;margin-top:12px;padding:10px;border:1px solid #d9a441;border-radius:8px;background:rgba(217,164,65,0.1);"></div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeFotoEquipoModal()">Cancelar</button>
+      <button class="btn-primary" id="fe-btn-analizar" onclick="analizarFotosEquipo()">Analizar fotos</button>
+      <button class="btn-primary" id="fe-btn-guardar" style="display:none;" onclick="guardarEquipoPorFoto()">Guardar equipo</button>
     </div>
   </div>
 </div>
@@ -2222,6 +2274,160 @@ function submitAddEquipo() {
     showToast('Error: ' + err);
   });
 }
+// --- Alta de equipo por foto ---
+var feImages = [];
+var feLastExtraido = null;
+
+function openFotoEquipoModal() {
+  feImages = [];
+  feLastExtraido = null;
+  document.getElementById('fe-input-fotos').value = '';
+  document.getElementById('fe-previews').innerHTML = '';
+  document.getElementById('fe-fotos-status').textContent = '';
+  document.getElementById('fe-step-fotos').style.display = '';
+  document.getElementById('fe-step-form').style.display = 'none';
+  document.getElementById('fe-btn-analizar').style.display = '';
+  document.getElementById('fe-btn-guardar').style.display = 'none';
+  document.getElementById('fe-similar-box').style.display = 'none';
+  document.getElementById('fe-notas-ia').textContent = '';
+  ['fe-nombre','fe-tipo','fe-marca','fe-modelo','fe-serial','fe-code','fe-ubicacion','fe-frecuencia','fe-proveedor'].forEach(function(id) {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('fe-cal-tipo').value = '';
+  openModal('foto-equipo');
+}
+function closeFotoEquipoModal() {
+  closeModal('foto-equipo');
+}
+
+function resizeImageFile(file, maxDim) {
+  return new Promise(function(resolve, reject) {
+    var reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = function() {
+      var img = new Image();
+      img.onerror = reject;
+      img.onload = function() {
+        var w = img.width, h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+          else { w = Math.round(w * maxDim / h); h = maxDim; }
+        }
+        var canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        var dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        resolve({ data: dataUrl.split(',')[1], media_type: 'image/jpeg', preview: dataUrl });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function handleFotoEquipoFiles(fileList) {
+  var files = Array.prototype.slice.call(fileList).slice(0, 3);
+  if (fileList.length > 3) showToast('Solo se usan las primeras 3 fotos');
+  document.getElementById('fe-fotos-status').textContent = 'Procesando ' + files.length + ' foto(s)...';
+  Promise.all(files.map(function(f) { return resizeImageFile(f, 1600); }))
+    .then(function(results) {
+      feImages = results;
+      var previews = document.getElementById('fe-previews');
+      previews.innerHTML = '';
+      results.forEach(function(r) {
+        var img = document.createElement('img');
+        img.src = r.preview;
+        img.style.cssText = 'width:80px;height:80px;object-fit:cover;border-radius:6px;border:1px solid #444;';
+        previews.appendChild(img);
+      });
+      document.getElementById('fe-fotos-status').textContent = results.length + ' foto(s) lista(s) para analizar';
+    })
+    .catch(function() {
+      document.getElementById('fe-fotos-status').textContent = 'Error leyendo alguna foto, intenta de nuevo';
+    });
+}
+
+function analizarFotosEquipo() {
+  if (!feImages.length) { showToast('Selecciona al menos 1 foto'); return; }
+  document.getElementById('fe-fotos-status').textContent = 'Analizando con IA...';
+  document.getElementById('fe-btn-analizar').disabled = true;
+  fetch('/api/extraer-foto-equipo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ images: feImages.map(function(i) { return { data: i.data, media_type: i.media_type }; }) })
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(res) {
+      document.getElementById('fe-btn-analizar').disabled = false;
+      if (!res.success) { showToast('Error: ' + res.message); return; }
+      feLastExtraido = res.data;
+      document.getElementById('fe-nombre').value = (res.data.device || '').toLowerCase();
+      document.getElementById('fe-marca').value = res.data.manufacturer_model || '';
+      document.getElementById('fe-serial').value = res.data.numero_serie || '';
+      document.getElementById('fe-code').value = res.data.code || '';
+      document.getElementById('fe-notas-ia').textContent = res.data.notas ? ('IA: ' + res.data.notas) : '';
+      document.getElementById('fe-step-fotos').style.display = 'none';
+      document.getElementById('fe-step-form').style.display = '';
+      document.getElementById('fe-btn-analizar').style.display = 'none';
+      document.getElementById('fe-btn-guardar').style.display = '';
+    })
+    .catch(function(e) {
+      document.getElementById('fe-btn-analizar').disabled = false;
+      showToast('Error de conexión: ' + e.message);
+    });
+}
+
+function guardarEquipoPorFoto(forzarNuevo) {
+  var nombre = document.getElementById('fe-nombre').value.trim();
+  if (!nombre) { showToast('El nombre del equipo es obligatorio'); return; }
+  var payload = {
+    nombre: nombre,
+    tipo: document.getElementById('fe-tipo').value.trim(),
+    marca: document.getElementById('fe-marca').value.trim(),
+    modelo: document.getElementById('fe-modelo').value.trim(),
+    numero_serie: document.getElementById('fe-serial').value.trim(),
+    code: document.getElementById('fe-code').value.trim(),
+    ubicacion: document.getElementById('fe-ubicacion').value.trim(),
+    frecuencia_dias: parseInt(document.getElementById('fe-frecuencia').value) || 90,
+    proveedor_calibracion: document.getElementById('fe-proveedor').value.trim(),
+    origen: 'foto'
+  };
+  var calTipo = document.getElementById('fe-cal-tipo').value;
+  if (calTipo) payload.calibracion_externa = (calTipo === 'externa');
+  if (forzarNuevo) payload.decision = 'crear_nuevo';
+
+  document.getElementById('fe-btn-guardar').disabled = true;
+  fetch('/api/confirmar-foto-equipo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(res) {
+      document.getElementById('fe-btn-guardar').disabled = false;
+      if (!res.success) { showToast('Error: ' + res.message); return; }
+      if (res.estado === 'similar') {
+        var cands = res.candidatos || [];
+        var html = '<strong>Encontramos un equipo parecido:</strong><br>';
+        cands.forEach(function(c) {
+          html += c.nombre + ' — serial ' + (c.numero_serie || '—') + (c.code ? (' — code ' + c.code) : '') + '<br>';
+        });
+        html += '<div style="margin-top:8px;"><button class="btn-secondary" onclick="guardarEquipoPorFoto(true)">No es el mismo, crear de todas formas</button></div>';
+        var box = document.getElementById('fe-similar-box');
+        box.innerHTML = html;
+        box.style.display = '';
+        return;
+      }
+      showToast(res.estado === 'existe' ? 'Equipo actualizado' : 'Equipo registrado');
+      closeFotoEquipoModal();
+      loadCalibraciones();
+    })
+    .catch(function(e) {
+      document.getElementById('fe-btn-guardar').disabled = false;
+      showToast('Error de conexión: ' + e.message);
+    });
+}
+
 function registrarCal(idx) {
   var eq = calPageData[idx];
   if (!confirm('Registrar calibracion de hoy para ' + eq.nombre + '?')) return;
