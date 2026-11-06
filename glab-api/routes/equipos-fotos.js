@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const pool = require('../db');
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const MODEL = 'claude-sonnet-5';
@@ -39,6 +40,34 @@ function buildImageBlocks(images) {
 function parseModelJson(text) {
   const clean = text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
   return JSON.parse(clean);
+}
+
+function normalizarSerie(s) {
+  if (!s) return null;
+  const norm = s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return norm || null;
+}
+
+function levenshtein(a, b) {
+  const m = a.length;
+  const n = b.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+}
+
+async function resolverUbicacionId(nombre) {
+  if (!nombre) return null;
+  await pool.query('INSERT INTO ubicaciones (nombre) VALUES ($1) ON CONFLICT (nombre) DO NOTHING', [nombre]);
+  const { rows } = await pool.query('SELECT id FROM ubicaciones WHERE nombre = $1', [nombre]);
+  return rows[0]?.id || null;
 }
 
 router.post('/extraer-foto', async (req, res) => {
@@ -92,6 +121,109 @@ router.post('/extraer-foto', async (req, res) => {
       console.error('[extraer-foto] Respuesta cruda del modelo:', JSON.stringify(data).slice(0, 1000));
     }
     res.status(500).json({ success: false, message: 'No se pudo procesar la imagen' });
+  }
+});
+
+// --- Confirmar foto: crea o actualiza un equipo tras revisión humana ---
+router.post('/confirmar-foto', async (req, res) => {
+  const body = req.body;
+
+  const nombre = body.nombre?.trim().toLowerCase();
+  const tipo = body.tipo?.trim().toLowerCase() || 'general';
+  const marca = body.marca?.trim() || null;
+  const modelo = body.modelo?.trim() || null;
+  const numeroSerie = body.numero_serie?.trim() || null;
+  const code = body.code?.trim() || null;
+  const ubicacionNombre = body.ubicacion?.trim().toUpperCase() || null;
+  const frecuenciaDias = parseInt(body.frecuencia_dias) || 90;
+  const calibracionExterna = typeof body.calibracion_externa === 'boolean' ? body.calibracion_externa : null;
+  const proveedorCalibracion = body.proveedor_calibracion?.trim() || null;
+  const origen = body.origen?.trim() || 'foto';
+  const decision = body.decision || null; // null | 'crear_nuevo'
+
+  if (!nombre) {
+    return res.status(400).json({ success: false, message: 'nombre es obligatorio' });
+  }
+
+  const numeroSerieNorm = normalizarSerie(numeroSerie);
+
+  try {
+    // 1. Coincidencia exacta por code
+    let existente = null;
+    if (code) {
+      const r = await pool.query('SELECT * FROM equipos WHERE code IS NOT NULL AND upper(code) = upper($1)', [code]);
+      if (r.rows.length) existente = r.rows[0];
+    }
+
+    // 2. Coincidencia exacta por numero_serie_norm (si no hubo match por code)
+    if (!existente && numeroSerieNorm) {
+      const r = await pool.query('SELECT * FROM equipos WHERE numero_serie_norm = $1', [numeroSerieNorm]);
+      if (r.rows.length) existente = r.rows[0];
+    }
+
+    if (existente) {
+      const ubicacionId = ubicacionNombre ? await resolverUbicacionId(ubicacionNombre) : existente.ubicacion_id;
+      const { rows } = await pool.query(
+        `UPDATE equipos SET
+           marca = COALESCE(marca, $1),
+           modelo = COALESCE(modelo, $2),
+           numero_serie = COALESCE(numero_serie, $3),
+           numero_serie_norm = COALESCE(numero_serie_norm, $4),
+           code = COALESCE(code, $5),
+           tipo = COALESCE(tipo, $6),
+           ubicacion_id = COALESCE(ubicacion_id, $7),
+           calibracion_externa = COALESCE(calibracion_externa, $8),
+           proveedor_calibracion = COALESCE(proveedor_calibracion, $9)
+         WHERE id = $10
+         RETURNING *`,
+        [marca, modelo, numeroSerie, numeroSerieNorm, code, tipo, ubicacionId, calibracionExterna, proveedorCalibracion, existente.id]
+      );
+      return res.json({ success: true, estado: 'existe', equipo: rows[0] });
+    }
+
+    // 3. Similar por numero_serie (distancia de edición), salvo que ya se confirmó que es nuevo
+    if (numeroSerieNorm && decision !== 'crear_nuevo') {
+      const params = marca ? [marca] : [];
+      const query = marca
+        ? 'SELECT * FROM equipos WHERE numero_serie_norm IS NOT NULL AND marca = $1'
+        : 'SELECT * FROM equipos WHERE numero_serie_norm IS NOT NULL';
+      const { rows: candidatos } = await pool.query(query, params);
+      const similares = candidatos.filter((c) => levenshtein(c.numero_serie_norm, numeroSerieNorm) <= 2);
+      if (similares.length) {
+        return res.json({ success: true, estado: 'similar', candidatos: similares });
+      }
+    }
+
+    // 4. Nuevo equipo (equipos + calibracion inicial en una sola transacción)
+    const ubicacionId = await resolverUbicacionId(ubicacionNombre);
+    const client = await pool.connect();
+    let nuevoEquipo;
+    try {
+      await client.query('BEGIN');
+      const { rows: nuevoRows } = await client.query(
+        `INSERT INTO equipos (nombre, tipo, numero_serie, numero_serie_norm, code, marca, modelo, ubicacion_id, calibracion_externa, proveedor_calibracion, origen)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+         RETURNING *`,
+        [nombre, tipo, numeroSerie, numeroSerieNorm, code, marca, modelo, ubicacionId, calibracionExterna, proveedorCalibracion, origen]
+      );
+      nuevoEquipo = nuevoRows[0];
+      await client.query(
+        `INSERT INTO calibraciones (equipo_id, fecha_ultima, frecuencia_dias, proxima_calibracion)
+         VALUES ($1, CURRENT_DATE, $2, CURRENT_DATE + $3 * INTERVAL '1 day')`,
+        [nuevoEquipo.id, frecuenciaDias, frecuenciaDias]
+      );
+      await client.query('COMMIT');
+    } catch (txError) {
+      await client.query('ROLLBACK');
+      throw txError;
+    } finally {
+      client.release();
+    }
+
+    res.json({ success: true, estado: 'nuevo', equipo: nuevoEquipo });
+  } catch (error) {
+    console.error('[confirmar-foto] Error:', error.message);
+    res.status(500).json({ success: false, message: 'No se pudo guardar el equipo' });
   }
 });
 
