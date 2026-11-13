@@ -612,6 +612,12 @@
       <div class="kpi-card yellow"><div class="kpi-label">Proximos a Vencer</div><div class="kpi-value" id="kpi-proximos">—</div><div class="kpi-sub">en los proximos 7 dias</div></div>
       <div class="kpi-card danger"><div class="kpi-label">Vencidos</div><div class="kpi-value" id="kpi-vencidos">—</div><div class="kpi-sub">requiere accion inmediata</div></div>
     </div>
+    <div class="kpi-row" style="margin-top:10px;">
+      <div class="kpi-card"><div class="kpi-label">Costo Anual Calibraciones</div><div class="kpi-value" id="kpi-costo-anual">—</div><div class="kpi-sub">suma presupuestada, €/año</div></div>
+      <div class="kpi-card accent"><div class="kpi-label">Valor Equipos (Inversion)</div><div class="kpi-value" id="kpi-valor-inversion">—</div><div class="kpi-sub">suma de precio de compra, €</div></div>
+      <div class="kpi-card yellow"><div class="kpi-label">Ahorro Acumulado</div><div class="kpi-value" id="kpi-ahorro">—</div><div class="kpi-sub">interno vs. costo externo de referencia</div></div>
+      <div class="kpi-card"><div class="kpi-label">% Cumplimiento</div><div class="kpi-value" id="kpi-pct-aldia">—</div><div class="kpi-sub">excluye equipos "fuera de calibracion"</div></div>
+    </div>
     <div class="section-header">
       <div class="section-title-group">
         <div class="frame-accent"><div class="fl"></div><div class="fl"></div></div>
@@ -1122,23 +1128,98 @@
 
 <!-- MODAL ADD EQUIPO -->
 <div class="modal-overlay" id="modal-add-equipo">
-  <div class="modal">
+  <div class="modal" style="max-width:640px;">
     <div class="modal-title">⚙️ Registrar Equipo</div>
     <div class="modal-sub">Añade un nuevo equipo de medicion al sistema</div>
     <div class="modal-body">
+      <div style="font-size:11px;font-weight:600;color:var(--sec-1);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">Identificación</div>
       <div class="form-row">
         <div class="form-group"><label class="form-label">Nombre del equipo</label><input class="form-input" id="ae-nombre" type="text" placeholder="ej: multimetro fluke 87v"></div>
         <div class="form-group"><label class="form-label">Tipo</label><input class="form-input" id="ae-tipo" type="text" placeholder="ej: multimetro, osciloscopio"></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">Numero de Serie</label><input class="form-input" id="ae-serial" type="text" placeholder="ej: FL87V-001"></div>
-        <div class="form-group"><label class="form-label">Ubicacion</label><input class="form-input" id="ae-ubicacion" type="text" placeholder="ej: LAB-A"></div>
+        <div class="form-group"><label class="form-label">Marca</label><input class="form-input" id="ae-marca" type="text"></div>
+        <div class="form-group"><label class="form-label">Modelo</label><input class="form-input" id="ae-modelo" type="text"></div>
       </div>
-      <div class="form-group"><label class="form-label">Frecuencia de calibracion (dias)</label><input class="form-input" id="ae-frecuencia" type="number" placeholder="ej: 90, 180, 365" min="1"></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Numero de Serie (fábrica)</label><input class="form-input" id="ae-serial" type="text" placeholder="ej: FL87V-001"></div>
+        <div class="form-group"><label class="form-label">Code (interno lab)</label><input class="form-input" id="ae-code" type="text" placeholder="ej: DC-16"></div>
+      </div>
+      <div class="form-group"><label class="form-label">Area</label><input class="form-input" id="ae-area" type="text" placeholder="ej: Elect"></div>
+
+      <div class="modal-divider"></div>
+      <div style="font-size:11px;font-weight:600;color:var(--sec-1);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">Ubicación</div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Ubicacion</label><input class="form-input" id="ae-ubicacion" type="text" placeholder="ej: LAB-A"></div>
+        <div class="form-group"><label class="form-label">Detalle de ubicación</label><input class="form-input" id="ae-ubicacion-detalle" type="text" placeholder="ej: Mesa de soldadura"></div>
+      </div>
+
+      <div class="modal-divider"></div>
+      <div style="font-size:11px;font-weight:600;color:var(--sec-1);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">Calibración</div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Frecuencia (dias)</label><input class="form-input" id="ae-frecuencia" type="number" placeholder="ej: 90, 180, 365" min="1"></div>
+        <div class="form-group"><label class="form-label">Intervalo (años)</label><input class="form-input" id="ae-intervalo-anios" type="number" step="0.1" min="0"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Calibración</label>
+          <select class="form-input" id="ae-caltipo">
+            <option value="">Sin especificar</option>
+            <option value="externa">Externa</option>
+            <option value="interna">Interna</option>
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">Proveedor de calibración</label><input class="form-input" id="ae-proveedor" type="text" placeholder="ej: Tradelab"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Modo</label>
+          <select class="form-input" id="ae-modo">
+            <option value="">Sin especificar</option>
+            <option value="alone">Alone</option>
+            <option value="combined">Combined</option>
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">Performances</label><input class="form-input" id="ae-performances" type="text" placeholder="especificaciones técnicas"></div>
+      </div>
+      <div class="form-row" style="align-items:center;">
+        <label style="font-size:12px;"><input type="checkbox" id="ae-req-proveedor"> Requiere proveedor específico</label>
+        <label style="font-size:12px;"><input type="checkbox" id="ae-req-enac"> Requiere acreditación ENAC</label>
+      </div>
+      <div class="form-row" style="align-items:center;">
+        <label style="font-size:12px;"><input type="checkbox" id="ae-sin-cal"> Sin calibración</label>
+        <label style="font-size:12px;"><input type="checkbox" id="ae-fuera-cal"> Fuera de calibración (no usado, excluir de costos/%)</label>
+      </div>
+      <div class="form-group"><label class="form-label">Observaciones</label><input class="form-input" id="ae-observaciones" type="text"></div>
+
+      <div class="modal-divider"></div>
+      <div style="font-size:11px;font-weight:600;color:var(--sec-1);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">Costos y compra</div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Costo anual calibración (€)</label><input class="form-input" id="ae-costo-anual" type="number" step="0.01" min="0"></div>
+        <div class="form-group"><label class="form-label">Costo referencia externo (€)</label><input class="form-input" id="ae-costo-ref-externo" type="number" step="0.01" min="0"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Precio de compra - PO Price (€)</label><input class="form-input" id="ae-po-price" type="number" step="0.01" min="0"></div>
+        <div class="form-group"><label class="form-label">Número PO</label><input class="form-input" id="ae-numero-po" type="text"></div>
+      </div>
+      <div class="form-row" style="align-items:center;">
+        <div class="form-group"><label class="form-label">Fecha de compra</label><input class="form-input" id="ae-fecha-compra" type="date"></div>
+        <label style="font-size:12px;margin-top:22px;"><input type="checkbox" id="ae-master"> Es equipo master</label>
+      </div>
     </div>
     <div class="modal-actions">
       <button class="btn-secondary" onclick="closeModal('add-equipo')">Cancelar</button>
       <button class="btn-primary" onclick="submitAddEquipo()">Registrar Equipo</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL VER EQUIPO -->
+<div class="modal-overlay" id="modal-ver-equipo">
+  <div class="modal" style="max-width:640px;">
+    <div class="modal-title">🔍 <span id="ve-titulo">Equipo</span></div>
+    <div class="modal-sub">Todos los datos registrados de este equipo</div>
+    <div class="modal-body" id="ve-body"></div>
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeModal('ver-equipo')">Cerrar</button>
     </div>
   </div>
 </div>
@@ -1196,19 +1277,82 @@
 
 <!-- MODAL EDIT EQUIPO -->
 <div class="modal-overlay" id="modal-edit-equipo">
-  <div class="modal">
+  <div class="modal" style="max-width:640px;">
     <div class="modal-title">✏️ Editar Equipo</div>
     <div class="modal-sub" id="edit-equipo-sub">Modificar datos del equipo</div>
     <div class="modal-body">
+      <div style="font-size:11px;font-weight:600;color:var(--sec-1);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">Identificación</div>
       <div class="form-row">
         <div class="form-group"><label class="form-label">Nombre del equipo</label><input class="form-input" id="ee-nombre" type="text"></div>
         <div class="form-group"><label class="form-label">Tipo</label><input class="form-input" id="ee-tipo" type="text"></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">Numero de Serie</label><input class="form-input" id="ee-serial" type="text"></div>
-        <div class="form-group"><label class="form-label">Ubicacion</label><input class="form-input" id="ee-ubicacion" type="text"></div>
+        <div class="form-group"><label class="form-label">Marca</label><input class="form-input" id="ee-marca" type="text"></div>
+        <div class="form-group"><label class="form-label">Modelo</label><input class="form-input" id="ee-modelo" type="text"></div>
       </div>
-      <div class="form-group"><label class="form-label">Frecuencia de calibracion (dias)</label><input class="form-input" id="ee-frecuencia" type="number" min="1"></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Numero de Serie (fábrica)</label><input class="form-input" id="ee-serial" type="text"></div>
+        <div class="form-group"><label class="form-label">Code (interno lab)</label><input class="form-input" id="ee-code" type="text"></div>
+      </div>
+      <div class="form-group"><label class="form-label">Area</label><input class="form-input" id="ee-area" type="text"></div>
+
+      <div class="modal-divider"></div>
+      <div style="font-size:11px;font-weight:600;color:var(--sec-1);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">Ubicación</div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Ubicacion</label><input class="form-input" id="ee-ubicacion" type="text"></div>
+        <div class="form-group"><label class="form-label">Detalle de ubicación</label><input class="form-input" id="ee-ubicacion-detalle" type="text"></div>
+      </div>
+
+      <div class="modal-divider"></div>
+      <div style="font-size:11px;font-weight:600;color:var(--sec-1);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">Calibración</div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Frecuencia (dias)</label><input class="form-input" id="ee-frecuencia" type="number" min="1"></div>
+        <div class="form-group"><label class="form-label">Intervalo (años)</label><input class="form-input" id="ee-intervalo-anios" type="number" step="0.1" min="0"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Calibración</label>
+          <select class="form-input" id="ee-caltipo">
+            <option value="">Sin especificar</option>
+            <option value="externa">Externa</option>
+            <option value="interna">Interna</option>
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">Proveedor de calibración</label><input class="form-input" id="ee-proveedor" type="text"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Modo</label>
+          <select class="form-input" id="ee-modo">
+            <option value="">Sin especificar</option>
+            <option value="alone">Alone</option>
+            <option value="combined">Combined</option>
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">Performances</label><input class="form-input" id="ee-performances" type="text"></div>
+      </div>
+      <div class="form-row" style="align-items:center;">
+        <label style="font-size:12px;"><input type="checkbox" id="ee-req-proveedor"> Requiere proveedor específico</label>
+        <label style="font-size:12px;"><input type="checkbox" id="ee-req-enac"> Requiere acreditación ENAC</label>
+      </div>
+      <div class="form-row" style="align-items:center;">
+        <label style="font-size:12px;"><input type="checkbox" id="ee-sin-cal"> Sin calibración</label>
+        <label style="font-size:12px;"><input type="checkbox" id="ee-fuera-cal"> Fuera de calibración (no usado, excluir de costos/%)</label>
+      </div>
+      <div class="form-group"><label class="form-label">Observaciones</label><input class="form-input" id="ee-observaciones" type="text"></div>
+
+      <div class="modal-divider"></div>
+      <div style="font-size:11px;font-weight:600;color:var(--sec-1);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">Costos y compra</div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Costo anual calibración (€)</label><input class="form-input" id="ee-costo-anual" type="number" step="0.01" min="0"></div>
+        <div class="form-group"><label class="form-label">Costo referencia externo (€)</label><input class="form-input" id="ee-costo-ref-externo" type="number" step="0.01" min="0"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Precio de compra - PO Price (€)</label><input class="form-input" id="ee-po-price" type="number" step="0.01" min="0"></div>
+        <div class="form-group"><label class="form-label">Número PO</label><input class="form-input" id="ee-numero-po" type="text"></div>
+      </div>
+      <div class="form-row" style="align-items:center;">
+        <div class="form-group"><label class="form-label">Fecha de compra</label><input class="form-input" id="ee-fecha-compra" type="date"></div>
+        <label style="font-size:12px;margin-top:22px;"><input type="checkbox" id="ee-master"> Es equipo master</label>
+      </div>
     </div>
     <div class="modal-actions">
       <button class="btn-secondary" onclick="closeModal('edit-equipo')">Cancelar</button>
@@ -2092,7 +2236,7 @@ function renderCalPage() {
       var pct = Math.max(0, Math.min(100, (eq.dias_restantes / eq.frecuencia_dias) * 100));
       var fc = eq.estado === 'vencido' ? 'fill-danger' : eq.estado === 'proximo' ? 'fill-warn' : 'fill-ok';
       return '<tr>' +
-        '<td><div class="product-name"><div class="product-dot"></div>' + eq.nombre + '</div></td>' +
+        '<td><div class="product-name" style="cursor:pointer" onclick="openVerEquipo(' + idx + ')"><div class="product-dot"></div>' + eq.nombre + '</div></td>' +
         '<td><span class="serial-text">' + (eq.numero_serie || '—') + '</span></td>' +
         '<td><span class="location-badge">' + (eq.ubicacion || '—') + '</span></td>' +
         '<td style="font-size:12px;color:var(--sec-3)">' + formatDate(eq.fecha_ultima) + '</td>' +
@@ -2252,27 +2396,177 @@ function submitAddStock() {
     showToast('Error: ' + err);
   });
 }
+// --- Formulario completo de equipo (add/edit comparten estos helpers) ---
+var EQUIPO_FORM_TEXT_IDS = ['nombre', 'tipo', 'marca', 'modelo', 'serial', 'code', 'area',
+  'ubicacion', 'ubicacion-detalle', 'proveedor', 'performances', 'observaciones', 'numero-po'];
+var EQUIPO_FORM_NUM_IDS = ['frecuencia', 'intervalo-anios', 'costo-anual', 'costo-ref-externo', 'po-price'];
+var EQUIPO_FORM_CHK_IDS = ['req-proveedor', 'req-enac', 'sin-cal', 'fuera-cal', 'master'];
+
+function collectEquipoForm(p) {
+  function val(id) { var el = document.getElementById(p + id); return el ? el.value.trim() : ''; }
+  function num(id) { var v = val(id); return v === '' ? null : parseFloat(v); }
+  function chk(id) { var el = document.getElementById(p + id); return el ? el.checked : false; }
+  var caltipo = val('caltipo');
+  return {
+    nombre: val('nombre'),
+    tipo: val('tipo'),
+    marca: val('marca'),
+    modelo: val('modelo'),
+    numero_serie: val('serial'),
+    code: val('code'),
+    area: val('area'),
+    ubicacion: val('ubicacion'),
+    ubicacion_detalle: val('ubicacion-detalle'),
+    frecuencia_dias: parseInt(val('frecuencia')) || null,
+    intervalo_calibracion_anios: num('intervalo-anios'),
+    calibracion_externa: caltipo === '' ? null : (caltipo === 'externa'),
+    proveedor_calibracion: val('proveedor'),
+    calibracion_modo: val('modo') || null,
+    performances: val('performances'),
+    requiere_proveedor_especifico: chk('req-proveedor'),
+    requiere_acreditacion_enac: chk('req-enac'),
+    sin_calibracion: chk('sin-cal'),
+    fuera_de_calibracion: chk('fuera-cal'),
+    observaciones: val('observaciones'),
+    costo_calibracion_anual: num('costo-anual'),
+    costo_referencia_externo: num('costo-ref-externo'),
+    po_price: num('po-price'),
+    numero_po: val('numero-po'),
+    fecha_compra: val('fecha-compra') || null,
+    equipo_master: chk('master')
+  };
+}
+
+function resetEquipoForm(p) {
+  EQUIPO_FORM_TEXT_IDS.concat(EQUIPO_FORM_NUM_IDS).forEach(function(id) {
+    var el = document.getElementById(p + id); if (el) el.value = '';
+  });
+  var fc = document.getElementById(p + 'fecha-compra'); if (fc) fc.value = '';
+  var caltipo = document.getElementById(p + 'caltipo'); if (caltipo) caltipo.value = '';
+  var modo = document.getElementById(p + 'modo'); if (modo) modo.value = '';
+  EQUIPO_FORM_CHK_IDS.forEach(function(id) {
+    var el = document.getElementById(p + id); if (el) el.checked = false;
+  });
+}
+
+function fillEquipoForm(p, eq) {
+  function set(id, v) { var el = document.getElementById(p + id); if (el) el.value = (v === null || v === undefined) ? '' : v; }
+  function setChk(id, v) { var el = document.getElementById(p + id); if (el) el.checked = !!v; }
+  set('nombre', eq.nombre);
+  set('tipo', eq.tipo);
+  set('marca', eq.marca);
+  set('modelo', eq.modelo);
+  set('serial', eq.numero_serie);
+  set('code', eq.code);
+  set('area', eq.area);
+  set('ubicacion', eq.ubicacion);
+  set('ubicacion-detalle', eq.ubicacion_detalle);
+  set('frecuencia', eq.frecuencia_dias);
+  set('intervalo-anios', eq.intervalo_calibracion_anios);
+  var caltipo = document.getElementById(p + 'caltipo');
+  if (caltipo) caltipo.value = eq.calibracion_externa === true ? 'externa' : (eq.calibracion_externa === false ? 'interna' : '');
+  set('proveedor', eq.proveedor_calibracion);
+  var modo = document.getElementById(p + 'modo');
+  if (modo) modo.value = eq.calibracion_modo || '';
+  set('performances', eq.performances);
+  setChk('req-proveedor', eq.requiere_proveedor_especifico);
+  setChk('req-enac', eq.requiere_acreditacion_enac);
+  setChk('sin-cal', eq.sin_calibracion);
+  setChk('fuera-cal', eq.fuera_de_calibracion);
+  set('observaciones', eq.observaciones);
+  set('costo-anual', eq.costo_calibracion_anual);
+  set('costo-ref-externo', eq.costo_referencia_externo);
+  set('po-price', eq.po_price);
+  set('numero-po', eq.numero_po);
+  set('fecha-compra', eq.fecha_compra ? String(eq.fecha_compra).slice(0, 10) : '');
+  setChk('master', eq.equipo_master);
+}
+
 function submitAddEquipo() {
-  var n = document.getElementById('ae-nombre').value.trim();
-  var t = document.getElementById('ae-tipo').value.trim();
-  var s = document.getElementById('ae-serial').value.trim();
-  var u = document.getElementById('ae-ubicacion').value.trim();
-  var f = parseInt(document.getElementById('ae-frecuencia').value) || 90;
-  if (!n || !s) { showToast('Nombre y numero de serie son obligatorios'); return; }
-  apiCall('add-equipo', {
-    nombre: n, tipo: t, numero_serie: s, ubicacion: u, frecuencia_dias: f
-  }, function(d) {
+  var payload = collectEquipoForm('ae-');
+  if (!payload.nombre || !payload.numero_serie) { showToast('Nombre y numero de serie son obligatorios'); return; }
+  if (!payload.frecuencia_dias) payload.frecuencia_dias = 90;
+  payload.fecha_ultima = new Date().toISOString().slice(0, 10);
+  apiCall('equipo-guardar', payload, function(d) {
     showToast(d.message || 'Equipo registrado');
     closeModal('add-equipo');
-    document.getElementById('ae-nombre').value = '';
-    document.getElementById('ae-tipo').value = '';
-    document.getElementById('ae-serial').value = '';
-    document.getElementById('ae-ubicacion').value = '';
-    document.getElementById('ae-frecuencia').value = '';
+    resetEquipoForm('ae-');
     loadCalibraciones();
+    loadDashboardEquipos();
   }, function(err) {
     showToast('Error: ' + err);
   });
+}
+
+// --- Dashboard de costos / inversion / ahorro ---
+function fmtMoney(v) {
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  return Number(v).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+}
+function loadDashboardEquipos() {
+  fetch('/api/dashboard-equipos')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.success) return;
+      var r = data.resumen;
+      document.getElementById('kpi-costo-anual').textContent = fmtMoney(r.costo_anual_total);
+      document.getElementById('kpi-valor-inversion').textContent = fmtMoney(r.valor_inversion_total);
+      document.getElementById('kpi-pct-aldia').textContent = (r.pct_al_dia === null ? '—' : r.pct_al_dia + '%');
+      var ahorroTotal = (data.historico || []).reduce(function(s, h) { return s + h.ahorro; }, 0);
+      document.getElementById('kpi-ahorro').textContent = fmtMoney(ahorroTotal);
+    })
+    .catch(function() {});
+}
+
+// --- Vista de detalle de equipo (todos los campos) ---
+function veField(label, value) {
+  var v = (value === null || value === undefined || value === '') ? '—' : value;
+  return '<div class="form-group"><label class="form-label">' + label + '</label><div style="font-size:13px;color:var(--sec-3);padding:6px 0;">' + v + '</div></div>';
+}
+function veSectionLabel(txt) {
+  return '<div style="font-size:11px;font-weight:600;color:var(--sec-1);text-transform:uppercase;letter-spacing:0.5px;margin:4px 0 8px;">' + txt + '</div>';
+}
+function renderVerEquipo(eq) {
+  function bool(v) { return v === true ? 'Sí' : (v === false ? 'No' : '—'); }
+  return (
+    veSectionLabel('Identificación') +
+    '<div class="form-row">' + veField('Nombre', eq.nombre) + veField('Tipo', eq.tipo) + '</div>' +
+    '<div class="form-row">' + veField('Marca', eq.marca) + veField('Modelo', eq.modelo) + '</div>' +
+    '<div class="form-row">' + veField('Numero de Serie', eq.numero_serie) + veField('Code (interno)', eq.code) + '</div>' +
+    '<div class="form-row">' + veField('Area', eq.area) + veField('Equipo master', bool(eq.equipo_master)) + '</div>' +
+    '<div class="modal-divider"></div>' +
+    veSectionLabel('Ubicación') +
+    '<div class="form-row">' + veField('Ubicación', eq.ubicacion) + veField('Detalle de ubicación', eq.ubicacion_detalle) + '</div>' +
+    '<div class="modal-divider"></div>' +
+    veSectionLabel('Calibración') +
+    '<div class="form-row">' + veField('Frecuencia (días)', eq.frecuencia_dias) + veField('Intervalo (años)', eq.intervalo_calibracion_anios) + '</div>' +
+    '<div class="form-row">' + veField('Tipo', eq.calibracion_externa === true ? 'Externa' : (eq.calibracion_externa === false ? 'Interna' : '—')) + veField('Proveedor', eq.proveedor_calibracion) + '</div>' +
+    '<div class="form-row">' + veField('Modo', eq.calibracion_modo) + veField('Requiere proveedor específico', bool(eq.requiere_proveedor_especifico)) + '</div>' +
+    '<div class="form-row">' + veField('Requiere acreditación ENAC', bool(eq.requiere_acreditacion_enac)) + veField('Fuera de calibración', bool(eq.fuera_de_calibracion)) + '</div>' +
+    '<div class="form-row">' + veField('Última calibración', formatDate(eq.fecha_ultima)) + veField('Próxima calibración', formatDate(eq.proxima_calibracion)) + '</div>' +
+    veField('Performances', eq.performances) +
+    veField('Observaciones', eq.observaciones) +
+    '<div class="modal-divider"></div>' +
+    veSectionLabel('Costos y compra') +
+    '<div class="form-row">' + veField('Costo anual calibración (€)', eq.costo_calibracion_anual) + veField('Costo referencia externo (€)', eq.costo_referencia_externo) + '</div>' +
+    '<div class="form-row">' + veField('Precio de compra - PO Price (€)', eq.po_price) + veField('Número PO', eq.numero_po) + '</div>' +
+    veField('Fecha de compra', eq.fecha_compra ? formatDate(eq.fecha_compra) : '—')
+  );
+}
+function openVerEquipo(idx) {
+  var eq = calPageData[idx];
+  document.getElementById('ve-titulo').textContent = eq.nombre;
+  document.getElementById('ve-body').innerHTML = '<div style="padding:20px;text-align:center;color:var(--sec-2)">Cargando...</div>';
+  openModal('ver-equipo');
+  fetch('/api/equipo-detalle?id=' + eq.id)
+    .then(function(r) { return r.json(); })
+    .then(function(res) {
+      if (!res.success) { document.getElementById('ve-body').innerHTML = 'Error cargando detalle'; return; }
+      document.getElementById('ve-body').innerHTML = renderVerEquipo(res.equipo);
+    })
+    .catch(function() {
+      document.getElementById('ve-body').innerHTML = 'Error de conexión';
+    });
 }
 // --- Alta de equipo por foto ---
 var feImages = [];
@@ -2449,29 +2743,27 @@ function eliminarEquipo(idx) {
   });
 }
 function openEditEquipo(idx) {
-  currentEditEquipo = calPageData[idx];
-  document.getElementById('edit-equipo-sub').textContent = currentEditEquipo.nombre + ' (' + currentEditEquipo.numero_serie + ')';
-  document.getElementById('ee-nombre').value = currentEditEquipo.nombre;
-  document.getElementById('ee-tipo').value = currentEditEquipo.tipo || '';
-  document.getElementById('ee-serial').value = currentEditEquipo.numero_serie;
-  document.getElementById('ee-ubicacion').value = currentEditEquipo.ubicacion || '';
-  document.getElementById('ee-frecuencia').value = currentEditEquipo.frecuencia_dias;
+  var eq = calPageData[idx];
+  currentEditEquipo = eq;
+  document.getElementById('edit-equipo-sub').textContent = eq.nombre + ' (' + eq.numero_serie + ')';
+  fillEquipoForm('ee-', eq);
   openModal('edit-equipo');
+  fetch('/api/equipo-detalle?id=' + eq.id)
+    .then(function(r) { return r.json(); })
+    .then(function(res) {
+      if (res.success) fillEquipoForm('ee-', res.equipo);
+    })
+    .catch(function() {});
 }
 function submitEditEquipo() {
-  var nombre = document.getElementById('ee-nombre').value.trim();
-  var tipo = document.getElementById('ee-tipo').value.trim();
-  var serial = document.getElementById('ee-serial').value.trim();
-  var ubicacion = document.getElementById('ee-ubicacion').value.trim();
-  var frecuencia = parseInt(document.getElementById('ee-frecuencia').value);
-  if (!nombre || !serial || isNaN(frecuencia)) { showToast('Revisa los campos obligatorios'); return; }
-  apiCall('edit-equipo', {
-    numero_serie_original: currentEditEquipo.numero_serie,
-    nombre: nombre, tipo: tipo, numero_serie: serial, ubicacion: ubicacion, frecuencia_dias: frecuencia
-  }, function(d) {
+  var payload = collectEquipoForm('ee-');
+  if (!payload.nombre || !payload.numero_serie) { showToast('Nombre y numero de serie son obligatorios'); return; }
+  payload.id = currentEditEquipo.id;
+  apiCall('equipo-guardar', payload, function(d) {
     showToast(d.message || 'Equipo actualizado');
     closeModal('edit-equipo');
     loadCalibraciones();
+    loadDashboardEquipos();
   }, function(err) {
     showToast('Error: ' + err);
   });
@@ -2811,6 +3103,7 @@ function loadAll() {
   loadStock();
   loadCalibraciones();
   loadSoftware();
+  loadDashboardEquipos();
 }
 
 // ===== SETUP GUIDE =====
