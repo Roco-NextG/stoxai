@@ -4276,7 +4276,7 @@ function ganttInyectarCss() {
   document.head.appendChild(st);
 }
 
-function renderKanbanGantt() {
+function renderKanbanGanttV1() {
   var cont = document.getElementById('kanban-gantt');
   if (!cont) return;
   ganttInyectarCss();
@@ -4383,7 +4383,7 @@ function ganttColumnaTerminada(columnaId) {
 function ganttSolapa(a, b) { return a.ini <= b.fin && b.ini <= a.fin; }
 
 // Devuelve '' si el hueco esta libre, o un mensaje con el test que choca y el primer hueco libre.
-function ganttValidarHueco(draft, bancoId, dias) {
+function ganttValidarHuecoV1(draft, bancoId, dias) {
   if (bancoId == null || !draft.fecha_inicio || !dias) return '';
   if (ganttColumnaTerminada(draft.columna_id)) return '';
   var propio = ganttRango({ fecha_inicio: draft.fecha_inicio, duracion_dias: dias });
@@ -4432,6 +4432,183 @@ function ganttMostrarConflicto(msg) {
   el.style.display = msg ? 'block' : 'none';
 }
 
+// ===== Test Management: bancos con varias posiciones, p.ej. Swing Door Test Bench (generado por aplicar_posiciones.ps1) =====
+// Cualquier banco cuyo nombre coincida con este patron pide elegir posicion al crear/editar el test.
+var GANTT_BANCO_CON_POSICIONES = /swing/i;
+var GANTT_POSICIONES = ['1', '2'];
+
+function ganttBancoPorId(id) {
+  return (bancosData || []).find(function(b) { return Number(b.id) === Number(id); }) || null;
+}
+function ganttTienePosiciones(bancoId) {
+  var b = ganttBancoPorId(bancoId);
+  return !!(b && GANTT_BANCO_CON_POSICIONES.test(b.nombre || ''));
+}
+function ganttPosicionDe(draft, bancoId) {
+  if (!ganttTienePosiciones(bancoId) || draft.posicion == null || draft.posicion === '') return null;
+  var p = parseInt(draft.posicion, 10);
+  return isNaN(p) ? null : p;
+}
+function ganttActualizarPosicion() {
+  var d = (typeof kanbanTarjetaDraft !== 'undefined') ? kanbanTarjetaDraft : null;
+  if (!d) return;
+  var tiene = ganttTienePosiciones(d.banco_id);
+  var grp = document.getElementById('kt-posicion-group');
+  if (!grp) {
+    var ref = document.getElementById('kt-banco');
+    if (!ref || !ref.parentNode) return;
+    grp = document.createElement('div');
+    grp.id = 'kt-posicion-group';
+    grp.className = 'form-group';
+    var opts = '<option value="">\u2014 Elige \u2014</option>' + GANTT_POSICIONES.map(function(p) {
+      return '<option value="' + p + '">Posici\u00f3n ' + p + '</option>';
+    }).join('');
+    grp.innerHTML = '<label class="form-label">Posici\u00f3n en el banco <span style="color:var(--danger);">*</span></label>' +
+      '<select class="form-input" id="kt-posicion" onchange="updateDraftField(\'posicion\', this.value || null)">' + opts + '</select>';
+    ref.parentNode.insertAdjacentElement('afterend', grp);
+  }
+  grp.style.display = tiene ? '' : 'none';
+  var sel = document.getElementById('kt-posicion');
+  if (tiene) { if (sel) sel.value = (d.posicion != null) ? String(d.posicion) : ''; }
+  else { d.posicion = null; }
+}
+
+// '' si el hueco esta libre; si no, mensaje con el test que choca y el primer hueco libre.
+// En bancos con posiciones solo cuentan los tests de la misma posicion (los antiguos sin posicion ocupan ambas).
+function ganttValidarHueco(draft, bancoId, dias) {
+  if (bancoId == null) return '';
+  var conPos = ganttTienePosiciones(bancoId);
+  var pos = conPos ? ganttPosicionDe(draft, bancoId) : null;
+  if (conPos && pos == null) return 'Elige la posici\u00f3n del banco.';
+  if (!draft.fecha_inicio || !dias) return '';
+  if (ganttColumnaTerminada(draft.columna_id)) return '';
+  var propio = ganttRango({ fecha_inicio: draft.fecha_inicio, duracion_dias: dias });
+  if (!propio) return '';
+
+  var otros = [];
+  (kanbanTarjetas || []).forEach(function(t) {
+    if (Number(t.banco_id) !== Number(bancoId)) return;
+    if (kanbanDrawerMode === 'edit' && t.id === kanbanTarjetaActualId) return;
+    if (ganttColumnaTerminada(t.columna_id)) return;
+    if (conPos && t.posicion != null && t.posicion !== '' && Number(t.posicion) !== pos) return;
+    var r = ganttRango(t);
+    if (r) otros.push({ t: t, r: r });
+  });
+
+  var choques = otros.filter(function(o) { return ganttSolapa(propio, o.r); });
+  if (!choques.length) return '';
+
+  var rango = propio, ini = propio.ini, i = 0;
+  while (i < 100) {
+    var c = otros.filter(function(o) { return ganttSolapa(rango, o.r); });
+    if (!c.length) break;
+    var maxFin = c.reduce(function(m, o) { return o.r.fin > m ? o.r.fin : m; }, c[0].r.fin);
+    ini = ganttSiguienteLaborable(maxFin);
+    rango = ganttRango({ fecha_inicio: ganttYmd(ini), duracion_dias: dias });
+    i++;
+  }
+
+  var banco = ganttBancoPorId(bancoId);
+  var primero = choques[0];
+  return 'El banco ' + (banco ? '"' + banco.nombre + '" ' : '') + (conPos ? '(Posici\u00f3n ' + pos + ') ' : '') +
+    'est\u00e1 ocupado en esas fechas por "' + primero.t.titulo + '" (' +
+    ganttFmt(primero.r.ini) + ' - ' + ganttFmt(primero.r.fin) + '). Primer hueco libre: ' + ganttFmt(rango.ini) + '.';
+}
+
+function renderKanbanGantt() {
+  var cont = document.getElementById('kanban-gantt');
+  if (!cont) return;
+  ganttInyectarCss();
+
+  var n = new Date();
+  var hoy = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  var DW = 24;
+
+  var items = [], sinDatos = 0;
+  (kanbanTarjetas || []).forEach(function(t) {
+    var r = (t.banco_id != null) ? ganttRango(t) : null;
+    if (!r) { sinDatos++; return; }
+    items.push({ t: t, r: r });
+  });
+
+  var ini0 = ganttSumar(hoy, -7), fin0 = ganttSumar(hoy, 60);
+  items.forEach(function(it) {
+    if (it.r.ini < ini0) ini0 = ganttSumar(it.r.ini, -2);
+    var f = ganttSumar(it.r.fin, 14);
+    if (f > fin0) fin0 = f;
+  });
+  var totalDias = ganttDiasEntre(ini0, fin0) + 1;
+  var anchoPista = totalDias * DW;
+
+  var meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  var cabecera = '', finde = '', i, d;
+  for (i = 0; i < totalDias; i++) {
+    d = ganttSumar(ini0, i);
+    if (d.getDate() === 1 || i === 0) {
+      cabecera += '<div class="gantt-month" style="left:' + (i * DW) + 'px">' + meses[d.getMonth()] + ' ' + d.getFullYear() + '</div>';
+    }
+    cabecera += '<div class="gantt-day" style="left:' + (i * DW) + 'px;width:' + DW + 'px">' + d.getDate() + '</div>';
+    if (ganttEsFinde(d)) finde += '<div class="gantt-weekend" style="left:' + (i * DW) + 'px;width:' + DW + 'px"></div>';
+  }
+  var marcaHoy = '<div class="gantt-today" style="left:' + (ganttDiasEntre(ini0, hoy) * DW + Math.floor(DW / 2) - 1) + 'px"></div>';
+
+  var html = '<div class="gantt-wrap"><div style="width:' + (190 + anchoPista) + 'px">';
+  html += '<div class="gantt-row"><div class="gantt-label"></div><div class="gantt-track" style="width:' + anchoPista + 'px;height:40px">' + cabecera + marcaHoy + '</div></div>';
+
+  var bancos = (bancosData || []).slice().sort(function(a, b) { return String(a.nombre).localeCompare(String(b.nombre)); });
+
+  // Una fila por banco; los bancos con posiciones tienen una fila por posicion.
+  var filas = [];
+  bancos.forEach(function(b) {
+    var delBanco = items.filter(function(it) { return Number(it.t.banco_id) === Number(b.id); });
+    if (!ganttTienePosiciones(b.id)) { filas.push({ nombre: b.nombre, sub: '', propios: delBanco }); return; }
+    GANTT_POSICIONES.forEach(function(p) {
+      filas.push({ nombre: b.nombre, sub: 'Posici\u00f3n ' + p, propios: delBanco.filter(function(it) { return String(it.t.posicion) === p; }) });
+    });
+    var sinPos = delBanco.filter(function(it) { return it.t.posicion == null || it.t.posicion === ''; });
+    if (sinPos.length) filas.push({ nombre: b.nombre, sub: 'Sin posici\u00f3n', propios: sinPos });
+  });
+
+  filas.forEach(function(f) {
+    var propios = f.propios.slice().sort(function(a, c) { return a.r.ini - c.r.ini; });
+
+    var lanesFin = [];
+    propios.forEach(function(it) {
+      var lane = 0;
+      while (lane < lanesFin.length && lanesFin[lane] >= it.r.ini) lane++;
+      lanesFin[lane] = it.r.fin;
+      it.lane = lane;
+    });
+    var nLanes = Math.max(1, lanesFin.length);
+
+    var maxFin = null;
+    propios.forEach(function(it) { if (it.r.fin >= hoy && (!maxFin || it.r.fin > maxFin)) maxFin = it.r.fin; });
+    var estado = maxFin
+      ? '<span class="gantt-ocupado">Libre desde ' + ganttFmt(ganttSiguienteLaborable(maxFin)) + '</span>'
+      : '<span class="gantt-libre">Libre ahora</span>';
+
+    var barras = propios.map(function(it) {
+      var col = (kanbanColumnas || []).find(function(c) { return c.id === it.t.columna_id; });
+      var color = (col && col.color) ? col.color : '#006ee1';
+      var left = ganttDiasEntre(ini0, it.r.ini) * DW;
+      var ancho = (ganttDiasEntre(it.r.ini, it.r.fin) + 1) * DW - 2;
+      var tip = it.t.titulo + ' | ' + ganttFmt(it.r.ini) + ' - ' + ganttFmt(it.r.fin) + ' | ' + it.t.duracion_dias + ' d';
+      return '<div class="gantt-bar" style="left:' + left + 'px;width:' + ancho + 'px;top:' + (6 + it.lane * 26) + 'px;background:' + color + '" title="' + ganttEsc(tip) + '" onclick="abrirTarjetaDrawer(' + it.t.id + ')">' + ganttEsc(it.t.titulo) + '</div>';
+    }).join('');
+
+    html += '<div class="gantt-row"><div class="gantt-label"><b>' + ganttEsc(f.nombre) + '</b>' +
+      (f.sub ? '<span style="color:#666;">' + f.sub + '</span><br>' : '') + estado + '</div>' +
+      '<div class="gantt-track" style="width:' + anchoPista + 'px;height:' + (12 + nLanes * 26) + 'px">' + finde + marcaHoy + barras + '</div></div>';
+  });
+
+  html += '</div></div>';
+  if (!bancos.length) html += '<div class="gantt-note">No hay bancos cargados.</div>';
+  if (sinDatos > 0) {
+    html += '<div class="gantt-note">' + sinDatos + ' test(s) no aparecen: les falta banco, fecha de inicio o duraci\u00f3n.</div>';
+  }
+  cont.innerHTML = html;
+}
+
 function renderKanbanCard(t) {
   var banco = bancosData.find(function(b) { return b.id === t.banco_id; });
   var etiquetas = t.etiquetas || [];
@@ -4447,6 +4624,7 @@ function renderKanbanCard(t) {
   if (t.responsable) metaParts.push('👤 ' + t.responsable);
   if (t.fecha_inicio) metaParts.push('📅 ' + formatDate(t.fecha_inicio));
   if (t.duracion_dias) metaParts.push(t.duracion_dias + ' d');
+  if (t.posicion) metaParts.push('Pos. ' + t.posicion);
   var metaHtml = metaParts.length ? '<div class="kanban-card-meta-row">' + metaParts.join(' <span class="kanban-card-meta-sep">·</span> ') + '</div>' : '';
 
   return '<div class="kanban-card" draggable="true" data-tarjeta-id="' + t.id + '" ondragstart="kanbanDragStart(event,' + t.id + ')" ondragend="kanbanDragEnd(event)" onclick="abrirTarjetaDrawer(' + t.id + ')">' +
@@ -4528,6 +4706,7 @@ function nuevaTarjeta(columnaId) {
     responsable: '',
     fecha_inicio: '',
     duracion_dias: '',
+    posicion: null,
     tipo_producto: '',
     descripcion: '',
     banco_id: null,
@@ -4548,6 +4727,7 @@ function abrirTarjetaDrawer(id) {
     responsable: t.responsable || '',
     fecha_inicio: t.fecha_inicio || '',
     duracion_dias: (t.duracion_dias != null ? t.duracion_dias : ''),
+    posicion: (t.posicion != null ? String(t.posicion) : null),
     tipo_producto: t.tipo_producto || '',
     descripcion: t.descripcion || '',
     banco_id: (t.banco_id != null ? t.banco_id : null),
@@ -4564,6 +4744,7 @@ function rellenarDrawerConDraft() {
   document.getElementById('kt-responsable').value = kanbanTarjetaDraft.responsable;
   document.getElementById('kt-fecha').value = kanbanTarjetaDraft.fecha_inicio ? String(kanbanTarjetaDraft.fecha_inicio).slice(0, 10) : '';
   document.getElementById('kt-duracion').value = (kanbanTarjetaDraft.duracion_dias != null ? kanbanTarjetaDraft.duracion_dias : '');
+  ganttActualizarPosicion();
   document.getElementById('kt-tipo').value = kanbanTarjetaDraft.tipo_producto;
   document.getElementById('kt-descripcion').value = kanbanTarjetaDraft.descripcion;
 
@@ -4659,6 +4840,7 @@ function guardarCambiosTarjeta() {
   var conflictoMsg = ganttValidarHueco(draft, bancoId, duracionDias);
   if (conflictoMsg) { ganttMostrarConflicto(conflictoMsg); return; }
   ganttMostrarConflicto('');
+  var posicionVal = ganttPosicionDe(draft, bancoId);
 
   if (kanbanDrawerMode === 'create') {
     var payload = {
@@ -4667,6 +4849,7 @@ function guardarCambiosTarjeta() {
       responsable: draft.responsable,
       fecha_inicio: draft.fecha_inicio,
       duracion_dias: duracionDias,
+      posicion: posicionVal,
       tipo_producto: draft.tipo_producto,
       descripcion: draft.descripcion,
       banco_id: bancoId
@@ -4681,6 +4864,7 @@ function guardarCambiosTarjeta() {
       responsable: draft.responsable,
       fecha_inicio: draft.fecha_inicio,
       duracion_dias: duracionDias,
+      posicion: posicionVal,
       tipo_producto: draft.tipo_producto,
       descripcion: draft.descripcion,
       banco_id: bancoId,
@@ -4716,6 +4900,7 @@ function guardarCambiosTarjeta() {
     responsable: t.responsable,
     fecha_inicio: t.fecha_inicio,
     duracion_dias: t.duracion_dias,
+    posicion: t.posicion,
     tipo_producto: t.tipo_producto,
     descripcion: t.descripcion,
     banco_id: t.banco_id,
@@ -4730,6 +4915,7 @@ function guardarCambiosTarjeta() {
   t.responsable = draft.responsable;
   t.fecha_inicio = draft.fecha_inicio;
   t.duracion_dias = duracionDias;
+  t.posicion = posicionVal;
   t.tipo_producto = draft.tipo_producto;
   t.descripcion = draft.descripcion;
   t.banco_id = bancoId;
@@ -4746,6 +4932,7 @@ function guardarCambiosTarjeta() {
     responsable: draft.responsable,
     fecha_inicio: draft.fecha_inicio,
       duracion_dias: duracionDias,
+      posicion: posicionVal,
     tipo_producto: draft.tipo_producto,
     descripcion: draft.descripcion,
     banco_id: bancoId
@@ -4758,6 +4945,7 @@ function guardarCambiosTarjeta() {
     t.responsable = backup.responsable;
     t.fecha_inicio = backup.fecha_inicio;
     t.duracion_dias = backup.duracion_dias;
+    t.posicion = backup.posicion;
     t.tipo_producto = backup.tipo_producto;
     t.descripcion = backup.descripcion;
     t.banco_id = backup.banco_id;
@@ -7002,7 +7190,7 @@ setInterval(loadNoticias, 30000);
     <div class="form-group"><label class="form-label">Tipo de producto</label><input class="form-input" id="kt-tipo" onblur="updateDraftField('tipo_producto', this.value)"></div>
     <div class="form-group"><label class="form-label">Descripción</label><textarea class="setup-notes" id="kt-descripcion" onblur="updateDraftField('descripcion', this.value)"></textarea></div>
     <div class="form-group"><label class="form-label">Banco de ensayo relacionado</label>
-      <select class="form-input" id="kt-banco" onchange="updateDraftField('banco_id', this.value || null)">
+      <select class="form-input" id="kt-banco" onchange="updateDraftField('banco_id', this.value || null); ganttActualizarPosicion()">
         <option value="">— Ninguno —</option>
       </select>
     </div>
