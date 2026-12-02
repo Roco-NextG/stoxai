@@ -4368,6 +4368,70 @@ function toggleKanbanGantt() {
   if (kanbanVistaGantt) renderKanbanGantt();
 }
 
+// ===== Test Management: impedir solapes de tests en un mismo banco (generado por aplicar_conflictos.ps1) =====
+// Los tests en columnas cuyo titulo coincide con este patron (completados, finalizados...) no ocupan el banco.
+var GANTT_COLUMNA_TERMINADA = /complet|finaliz|termin|cerrad|hech|done/i;
+
+function ganttYmd(d) {
+  var m = d.getMonth() + 1, dd = d.getDate();
+  return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (dd < 10 ? '0' : '') + dd;
+}
+function ganttColumnaTerminada(columnaId) {
+  var col = (kanbanColumnas || []).find(function(c) { return c.id === columnaId; });
+  return !!(col && GANTT_COLUMNA_TERMINADA.test(col.titulo || ''));
+}
+function ganttSolapa(a, b) { return a.ini <= b.fin && b.ini <= a.fin; }
+
+// Devuelve '' si el hueco esta libre, o un mensaje con el test que choca y el primer hueco libre.
+function ganttValidarHueco(draft, bancoId, dias) {
+  if (bancoId == null || !draft.fecha_inicio || !dias) return '';
+  if (ganttColumnaTerminada(draft.columna_id)) return '';
+  var propio = ganttRango({ fecha_inicio: draft.fecha_inicio, duracion_dias: dias });
+  if (!propio) return '';
+
+  var otros = [];
+  (kanbanTarjetas || []).forEach(function(t) {
+    if (Number(t.banco_id) !== Number(bancoId)) return;
+    if (kanbanDrawerMode === 'edit' && t.id === kanbanTarjetaActualId) return;
+    if (ganttColumnaTerminada(t.columna_id)) return;
+    var r = ganttRango(t);
+    if (r) otros.push({ t: t, r: r });
+  });
+
+  var choques = otros.filter(function(o) { return ganttSolapa(propio, o.r); });
+  if (!choques.length) return '';
+
+  var rango = propio, ini = propio.ini, i = 0;
+  while (i < 100) {
+    var c = otros.filter(function(o) { return ganttSolapa(rango, o.r); });
+    if (!c.length) break;
+    var maxFin = c.reduce(function(m, o) { return o.r.fin > m ? o.r.fin : m; }, c[0].r.fin);
+    ini = ganttSiguienteLaborable(maxFin);
+    rango = ganttRango({ fecha_inicio: ganttYmd(ini), duracion_dias: dias });
+    i++;
+  }
+
+  var banco = (bancosData || []).find(function(b) { return Number(b.id) === Number(bancoId); });
+  var primero = choques[0];
+  return 'El banco ' + (banco ? '"' + banco.nombre + '" ' : '') + 'est\u00e1 ocupado en esas fechas por "' + primero.t.titulo + '" (' +
+    ganttFmt(primero.r.ini) + ' - ' + ganttFmt(primero.r.fin) + ').' +
+    ' Primer hueco libre: ' + ganttFmt(rango.ini) + '.';
+}
+
+function ganttMostrarConflicto(msg) {
+  var el = document.getElementById('kt-conflicto');
+  if (!el) {
+    var ref = document.getElementById('kt-duracion');
+    if (!ref || !ref.parentNode) return;
+    el = document.createElement('div');
+    el.id = 'kt-conflicto';
+    el.style.cssText = 'color:#c62828;font-size:12px;margin:2px 0 10px;';
+    ref.parentNode.insertAdjacentElement('afterend', el);
+  }
+  el.textContent = msg || '';
+  el.style.display = msg ? 'block' : 'none';
+}
+
 function renderKanbanCard(t) {
   var banco = bancosData.find(function(b) { return b.id === t.banco_id; });
   var etiquetas = t.etiquetas || [];
@@ -4592,6 +4656,9 @@ function guardarCambiosTarjeta() {
 
   var bancoId = draft.banco_id ? parseInt(draft.banco_id, 10) : null;
   var duracionDias = draft.duracion_dias ? parseInt(draft.duracion_dias, 10) : null;
+  var conflictoMsg = ganttValidarHueco(draft, bancoId, duracionDias);
+  if (conflictoMsg) { ganttMostrarConflicto(conflictoMsg); return; }
+  ganttMostrarConflicto('');
 
   if (kanbanDrawerMode === 'create') {
     var payload = {
