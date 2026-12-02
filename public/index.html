@@ -616,7 +616,7 @@
       </div>
       <div class="sidepanel-item" id="tab-benchmarking" onclick="showPanel('benchmarking')">
         <span class="sidepanel-item-initial">A</span>
-        <span class="sidepanel-item-label">Benchmarking Activities</span>
+        <span class="sidepanel-item-label">Test Management</span>
       </div>
       <div class="sidepanel-item" id="tab-noticias" onclick="showPanel('noticias')">
         <span class="sidepanel-item-initial">N</span>
@@ -1337,14 +1337,16 @@
     <div class="section-header">
       <div class="section-title-group">
         <div class="frame-accent"><div class="fl"></div><div class="fl"></div></div>
-        <span class="section-title">Benchmarking Activities</span>
+        <span class="section-title">Test Management</span>
         <span class="section-count" id="count-kanban-tarjetas">cargando...</span>
       </div>
       <div class="section-actions">
         <button class="btn-secondary" onclick="openManageEtiquetasModal()">🏷️ Etiquetas</button>
+        <button class="btn-secondary" id="kanban-view-toggle" onclick="toggleKanbanGantt()">&#128202; Gantt</button>
         <button class="btn-primary" onclick="openAddColumnaModal()">+ Nueva columna</button>
       </div>
     </div>
+    <div id="kanban-gantt" style="display:none;"></div>
     <div class="kanban-board" id="kanban-board">
       <div class="loading-row" style="padding:40px;">Cargando tablero...</div>
     </div>
@@ -4199,6 +4201,7 @@ function kanbanColumnHtml(col) {
 }
 
 function renderKanbanBoard() {
+  if (kanbanVistaGantt) renderKanbanGantt();
   var totalTarjetas = kanbanTarjetas.length;
   document.getElementById('count-kanban-tarjetas').textContent = totalTarjetas + ' tarjeta' + (totalTarjetas !== 1 ? 's' : '');
   document.getElementById('kanban-board').innerHTML = kanbanColumnas.map(kanbanColumnHtml).join('');
@@ -4215,6 +4218,156 @@ function renderKanbanColumn(columnaId) {
   el.outerHTML = kanbanColumnHtml(col);
 }
 
+// ===== Test Management: vista Gantt de bancos (generado por aplicar_testmgmt.ps1) =====
+// Cambia a false para contar la duracion en dias naturales en vez de laborables (lun-vie).
+var GANTT_SOLO_LABORABLES = true;
+var kanbanVistaGantt = false;
+
+function ganttEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function ganttParseDia(s) {
+  var p = String(s).slice(0, 10).split('-');
+  var d = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+  return isNaN(d.getTime()) ? null : d;
+}
+function ganttSumar(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+function ganttEsFinde(d) { var w = d.getDay(); return w === 0 || w === 6; }
+function ganttDiasEntre(a, b) { return Math.round((b.getTime() - a.getTime()) / 86400000); }
+function ganttFmt(d) {
+  var dd = d.getDate(), mm = d.getMonth() + 1;
+  return (dd < 10 ? '0' : '') + dd + '/' + (mm < 10 ? '0' : '') + mm;
+}
+function ganttSiguienteLaborable(d) {
+  var r = ganttSumar(d, 1);
+  if (GANTT_SOLO_LABORABLES) { while (ganttEsFinde(r)) r = ganttSumar(r, 1); }
+  return r;
+}
+function ganttRango(t) {
+  if (!t.fecha_inicio || !t.duracion_dias) return null;
+  var dias = parseInt(t.duracion_dias, 10);
+  var ini = ganttParseDia(t.fecha_inicio);
+  if (!ini || !(dias > 0)) return null;
+  if (!GANTT_SOLO_LABORABLES) return { ini: ini, fin: ganttSumar(ini, dias - 1) };
+  while (ganttEsFinde(ini)) ini = ganttSumar(ini, 1);
+  var fin = ini, restantes = dias - 1;
+  while (restantes > 0) { fin = ganttSumar(fin, 1); if (!ganttEsFinde(fin)) restantes--; }
+  return { ini: ini, fin: fin };
+}
+
+function ganttInyectarCss() {
+  if (document.getElementById('gantt-style')) return;
+  var st = document.createElement('style');
+  st.id = 'gantt-style';
+  st.textContent =
+    '.gantt-wrap{overflow-x:auto;border:1px solid rgba(128,128,128,.35);border-radius:8px;background:#fff;color:#1b1b1b;}' +
+    '.gantt-row{display:flex;border-bottom:1px solid rgba(128,128,128,.2);}' +
+    '.gantt-label{position:sticky;left:0;z-index:3;flex:0 0 190px;width:190px;box-sizing:border-box;padding:6px 10px;background:#f5f7f5;border-right:1px solid rgba(128,128,128,.35);font-size:12px;}' +
+    '.gantt-label b{display:block;font-size:13px;color:#002364;}' +
+    '.gantt-libre{color:#2e7d32;font-weight:600;}' +
+    '.gantt-ocupado{color:#b26a00;font-weight:600;}' +
+    '.gantt-track{position:relative;flex:0 0 auto;}' +
+    '.gantt-month{position:absolute;top:0;height:20px;line-height:20px;font-size:11px;font-weight:700;color:#002364;border-left:1px solid rgba(128,128,128,.35);padding-left:4px;box-sizing:border-box;}' +
+    '.gantt-day{position:absolute;top:20px;height:20px;line-height:20px;text-align:center;font-size:10px;color:#666;}' +
+    '.gantt-weekend{position:absolute;top:0;bottom:0;background:rgba(128,128,128,.12);}' +
+    '.gantt-today{position:absolute;top:0;bottom:0;width:2px;background:#fddc35;z-index:1;}' +
+    '.gantt-bar{position:absolute;height:20px;line-height:20px;border-radius:4px;color:#fff;font-size:11px;padding:0 6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;box-sizing:border-box;z-index:2;}' +
+    '.gantt-note{font-size:12px;color:#666;margin:8px 2px;}';
+  document.head.appendChild(st);
+}
+
+function renderKanbanGantt() {
+  var cont = document.getElementById('kanban-gantt');
+  if (!cont) return;
+  ganttInyectarCss();
+
+  var n = new Date();
+  var hoy = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  var DW = 24;
+
+  var items = [], sinDatos = 0;
+  (kanbanTarjetas || []).forEach(function(t) {
+    var r = (t.banco_id != null) ? ganttRango(t) : null;
+    if (!r) { sinDatos++; return; }
+    items.push({ t: t, r: r });
+  });
+
+  var ini0 = ganttSumar(hoy, -7), fin0 = ganttSumar(hoy, 60);
+  items.forEach(function(it) {
+    if (it.r.ini < ini0) ini0 = ganttSumar(it.r.ini, -2);
+    var f = ganttSumar(it.r.fin, 14);
+    if (f > fin0) fin0 = f;
+  });
+  var totalDias = ganttDiasEntre(ini0, fin0) + 1;
+  var anchoPista = totalDias * DW;
+
+  var meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  var cabecera = '', finde = '', i, d;
+  for (i = 0; i < totalDias; i++) {
+    d = ganttSumar(ini0, i);
+    if (d.getDate() === 1 || i === 0) {
+      cabecera += '<div class="gantt-month" style="left:' + (i * DW) + 'px">' + meses[d.getMonth()] + ' ' + d.getFullYear() + '</div>';
+    }
+    cabecera += '<div class="gantt-day" style="left:' + (i * DW) + 'px;width:' + DW + 'px">' + d.getDate() + '</div>';
+    if (ganttEsFinde(d)) finde += '<div class="gantt-weekend" style="left:' + (i * DW) + 'px;width:' + DW + 'px"></div>';
+  }
+  var marcaHoy = '<div class="gantt-today" style="left:' + (ganttDiasEntre(ini0, hoy) * DW + Math.floor(DW / 2) - 1) + 'px"></div>';
+
+  var html = '<div class="gantt-wrap"><div style="width:' + (190 + anchoPista) + 'px">';
+  html += '<div class="gantt-row"><div class="gantt-label"></div><div class="gantt-track" style="width:' + anchoPista + 'px;height:40px">' + cabecera + marcaHoy + '</div></div>';
+
+  var bancos = (bancosData || []).slice().sort(function(a, b) { return String(a.nombre).localeCompare(String(b.nombre)); });
+  bancos.forEach(function(b) {
+    var propios = items.filter(function(it) { return it.t.banco_id === b.id; })
+      .sort(function(a, c) { return a.r.ini - c.r.ini; });
+
+    var lanesFin = [];
+    propios.forEach(function(it) {
+      var lane = 0;
+      while (lane < lanesFin.length && lanesFin[lane] >= it.r.ini) lane++;
+      lanesFin[lane] = it.r.fin;
+      it.lane = lane;
+    });
+    var nLanes = Math.max(1, lanesFin.length);
+
+    var maxFin = null;
+    propios.forEach(function(it) { if (it.r.fin >= hoy && (!maxFin || it.r.fin > maxFin)) maxFin = it.r.fin; });
+    var estado = maxFin
+      ? '<span class="gantt-ocupado">Libre desde ' + ganttFmt(ganttSiguienteLaborable(maxFin)) + '</span>'
+      : '<span class="gantt-libre">Libre ahora</span>';
+
+    var barras = propios.map(function(it) {
+      var col = (kanbanColumnas || []).find(function(c) { return c.id === it.t.columna_id; });
+      var color = (col && col.color) ? col.color : '#006ee1';
+      var left = ganttDiasEntre(ini0, it.r.ini) * DW;
+      var ancho = (ganttDiasEntre(it.r.ini, it.r.fin) + 1) * DW - 2;
+      var tip = it.t.titulo + ' | ' + ganttFmt(it.r.ini) + ' - ' + ganttFmt(it.r.fin) + ' | ' + it.t.duracion_dias + ' d';
+      return '<div class="gantt-bar" style="left:' + left + 'px;width:' + ancho + 'px;top:' + (6 + it.lane * 26) + 'px;background:' + color + '" title="' + ganttEsc(tip) + '" onclick="abrirTarjetaDrawer(' + it.t.id + ')">' + ganttEsc(it.t.titulo) + '</div>';
+    }).join('');
+
+    html += '<div class="gantt-row"><div class="gantt-label"><b>' + ganttEsc(b.nombre) + '</b>' + estado + '</div>' +
+      '<div class="gantt-track" style="width:' + anchoPista + 'px;height:' + (12 + nLanes * 26) + 'px">' + finde + marcaHoy + barras + '</div></div>';
+  });
+
+  html += '</div></div>';
+  if (!bancos.length) html += '<div class="gantt-note">No hay bancos cargados.</div>';
+  if (sinDatos > 0) {
+    html += '<div class="gantt-note">' + sinDatos + ' test(s) no aparecen: les falta banco, fecha de inicio o duraci&oacute;n.</div>';
+  }
+  cont.innerHTML = html;
+}
+
+function toggleKanbanGantt() {
+  kanbanVistaGantt = !kanbanVistaGantt;
+  var board = document.getElementById('kanban-board');
+  var g = document.getElementById('kanban-gantt');
+  var b = document.getElementById('kanban-view-toggle');
+  if (board) board.style.display = kanbanVistaGantt ? 'none' : '';
+  if (g) g.style.display = kanbanVistaGantt ? 'block' : 'none';
+  if (b) b.innerHTML = kanbanVistaGantt ? '&#128203; Tablero' : '&#128202; Gantt';
+  if (kanbanVistaGantt) renderKanbanGantt();
+}
+
 function renderKanbanCard(t) {
   var banco = bancosData.find(function(b) { return b.id === t.banco_id; });
   var etiquetas = t.etiquetas || [];
@@ -4229,6 +4382,7 @@ function renderKanbanCard(t) {
   var metaParts = [];
   if (t.responsable) metaParts.push('👤 ' + t.responsable);
   if (t.fecha_inicio) metaParts.push('📅 ' + formatDate(t.fecha_inicio));
+  if (t.duracion_dias) metaParts.push(t.duracion_dias + ' d');
   var metaHtml = metaParts.length ? '<div class="kanban-card-meta-row">' + metaParts.join(' <span class="kanban-card-meta-sep">·</span> ') + '</div>' : '';
 
   return '<div class="kanban-card" draggable="true" data-tarjeta-id="' + t.id + '" ondragstart="kanbanDragStart(event,' + t.id + ')" ondragend="kanbanDragEnd(event)" onclick="abrirTarjetaDrawer(' + t.id + ')">' +
@@ -4309,6 +4463,7 @@ function nuevaTarjeta(columnaId) {
     titulo: '',
     responsable: '',
     fecha_inicio: '',
+    duracion_dias: '',
     tipo_producto: '',
     descripcion: '',
     banco_id: null,
@@ -4328,6 +4483,7 @@ function abrirTarjetaDrawer(id) {
     titulo: t.titulo || '',
     responsable: t.responsable || '',
     fecha_inicio: t.fecha_inicio || '',
+    duracion_dias: (t.duracion_dias != null ? t.duracion_dias : ''),
     tipo_producto: t.tipo_producto || '',
     descripcion: t.descripcion || '',
     banco_id: (t.banco_id != null ? t.banco_id : null),
@@ -4343,6 +4499,7 @@ function rellenarDrawerConDraft() {
   document.getElementById('kt-titulo').style.borderColor = '';
   document.getElementById('kt-responsable').value = kanbanTarjetaDraft.responsable;
   document.getElementById('kt-fecha').value = kanbanTarjetaDraft.fecha_inicio ? String(kanbanTarjetaDraft.fecha_inicio).slice(0, 10) : '';
+  document.getElementById('kt-duracion').value = (kanbanTarjetaDraft.duracion_dias != null ? kanbanTarjetaDraft.duracion_dias : '');
   document.getElementById('kt-tipo').value = kanbanTarjetaDraft.tipo_producto;
   document.getElementById('kt-descripcion').value = kanbanTarjetaDraft.descripcion;
 
@@ -4370,6 +4527,7 @@ function abrirDrawerUI() {
 }
 
 function closeTarjetaDrawer() {
+  if (kanbanVistaGantt) setTimeout(renderKanbanGantt, 80);
   document.getElementById('kanban-drawer').classList.remove('open');
   document.getElementById('kanban-drawer-overlay').classList.remove('open');
   kanbanTarjetaActualId = null;
@@ -4433,6 +4591,7 @@ function guardarCambiosTarjeta() {
   }
 
   var bancoId = draft.banco_id ? parseInt(draft.banco_id, 10) : null;
+  var duracionDias = draft.duracion_dias ? parseInt(draft.duracion_dias, 10) : null;
 
   if (kanbanDrawerMode === 'create') {
     var payload = {
@@ -4440,6 +4599,7 @@ function guardarCambiosTarjeta() {
       titulo: draft.titulo,
       responsable: draft.responsable,
       fecha_inicio: draft.fecha_inicio,
+      duracion_dias: duracionDias,
       tipo_producto: draft.tipo_producto,
       descripcion: draft.descripcion,
       banco_id: bancoId
@@ -4453,6 +4613,7 @@ function guardarCambiosTarjeta() {
       titulo: draft.titulo,
       responsable: draft.responsable,
       fecha_inicio: draft.fecha_inicio,
+      duracion_dias: duracionDias,
       tipo_producto: draft.tipo_producto,
       descripcion: draft.descripcion,
       banco_id: bancoId,
@@ -4487,6 +4648,7 @@ function guardarCambiosTarjeta() {
     titulo: t.titulo,
     responsable: t.responsable,
     fecha_inicio: t.fecha_inicio,
+    duracion_dias: t.duracion_dias,
     tipo_producto: t.tipo_producto,
     descripcion: t.descripcion,
     banco_id: t.banco_id,
@@ -4500,6 +4662,7 @@ function guardarCambiosTarjeta() {
   t.titulo = draft.titulo;
   t.responsable = draft.responsable;
   t.fecha_inicio = draft.fecha_inicio;
+  t.duracion_dias = duracionDias;
   t.tipo_producto = draft.tipo_producto;
   t.descripcion = draft.descripcion;
   t.banco_id = bancoId;
@@ -4515,6 +4678,7 @@ function guardarCambiosTarjeta() {
     titulo: draft.titulo,
     responsable: draft.responsable,
     fecha_inicio: draft.fecha_inicio,
+      duracion_dias: duracionDias,
     tipo_producto: draft.tipo_producto,
     descripcion: draft.descripcion,
     banco_id: bancoId
@@ -4526,6 +4690,7 @@ function guardarCambiosTarjeta() {
     t.titulo = backup.titulo;
     t.responsable = backup.responsable;
     t.fecha_inicio = backup.fecha_inicio;
+    t.duracion_dias = backup.duracion_dias;
     t.tipo_producto = backup.tipo_producto;
     t.descripcion = backup.descripcion;
     t.banco_id = backup.banco_id;
@@ -6766,6 +6931,7 @@ setInterval(loadNoticias, 30000);
       <div class="form-group"><label class="form-label">Responsable</label><input class="form-input" id="kt-responsable" onblur="updateDraftField('responsable', this.value)"></div>
       <div class="form-group"><label class="form-label">Fecha inicio</label><input type="date" class="form-input" id="kt-fecha" onblur="updateDraftField('fecha_inicio', this.value)"></div>
     </div>
+    <div class="form-group"><label class="form-label">Duraci&oacute;n (d&iacute;as)</label><input type="number" min="1" step="1" class="form-input" id="kt-duracion" onblur="updateDraftField('duracion_dias', this.value)"></div>
     <div class="form-group"><label class="form-label">Tipo de producto</label><input class="form-input" id="kt-tipo" onblur="updateDraftField('tipo_producto', this.value)"></div>
     <div class="form-group"><label class="form-label">Descripción</label><textarea class="setup-notes" id="kt-descripcion" onblur="updateDraftField('descripcion', this.value)"></textarea></div>
     <div class="form-group"><label class="form-label">Banco de ensayo relacionado</label>
