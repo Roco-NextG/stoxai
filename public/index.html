@@ -1365,6 +1365,7 @@
         </div>
         <div class="section-actions">
           <button class="btn-secondary" onclick="openNoticiaConfigModal()">⚙️ Configuración</button>
+          <button class="btn-secondary" id="not-btn-historico" onclick="toggleNoticiasHistorico()">Hist&oacute;rico</button>
           <button class="btn-primary" onclick="abrirEditorNoticia()">+ Nueva noticia</button>
         </div>
       </div>
@@ -5298,6 +5299,31 @@ function mostrarVistaNoticias(vista) {
 }
 
 // ----- Feed -----
+// ===== Noticias: feed limitado a las N mas recientes + vista Historico (generado por aplicar_historico.ps1) =====
+var NOTICIAS_MAX_FEED = 16;
+var noticiasVistaHistorico = false;
+
+// Las ancladas vigentes van arriba y no ocupan plazas; de las demas (publicadas), las N mas recientes
+// se quedan en el feed y el resto pasa al historico. La particion se hace ANTES de buscar o filtrar.
+function noticiasParticion(posts) {
+  var ancladas = posts.filter(function(p) { return p.anclado; });
+  var resto = posts.filter(function(p) { return !p.anclado; }).sort(function(a, b) {
+    return new Date(b.fecha_creacion) - new Date(a.fecha_creacion);
+  });
+  return { feed: ancladas.concat(resto.slice(0, NOTICIAS_MAX_FEED)), historico: resto.slice(NOTICIAS_MAX_FEED) };
+}
+
+function noticiasActualizarBotonHistorico(nHistorico) {
+  var b = document.getElementById('not-btn-historico');
+  if (!b) return;
+  b.textContent = noticiasVistaHistorico ? '\u2190 Noticias' : 'Hist\u00f3rico (' + nHistorico + ')';
+}
+
+function toggleNoticiasHistorico() {
+  noticiasVistaHistorico = !noticiasVistaHistorico;
+  renderNoticiasFeed();
+}
+
 function renderNoticiasFeed() {
   if (!document.getElementById('noticias-masonry')) return;
   var posts = getNoticias().map(function(p) {
@@ -5319,7 +5345,10 @@ function renderNoticiasFeed() {
   var filtroCategoria = catSelect.value;
   var filtroTipo = document.getElementById('not-filter-tipo').value;
 
-  var filtrados = posts.filter(function(p) {
+  var particion = noticiasParticion(posts);
+  var baseNoticias = noticiasVistaHistorico ? particion.historico : particion.feed;
+  noticiasActualizarBotonHistorico(particion.historico.length);
+  var filtrados = baseNoticias.filter(function(p) {
     if (filtroCategoria && p.categoria !== filtroCategoria) return false;
     if (filtroTipo && p.tipo !== filtroTipo) return false;
     if (q) {
@@ -5335,7 +5364,7 @@ function renderNoticiasFeed() {
     return new Date(b.fecha_creacion) - new Date(a.fecha_creacion);
   });
 
-  document.getElementById('count-noticias').textContent = filtrados.length + (filtrados.length === 1 ? ' noticia' : ' noticias');
+  document.getElementById('count-noticias').textContent = filtrados.length + (filtrados.length === 1 ? ' noticia' : ' noticias') + (noticiasVistaHistorico ? ' en el hist\u00f3rico' : '');
 
   var cfg = getNoticiasConfig();
   var cardsHtml = filtrados.map(function(p) { return renderNoticiaCard(p, cfg); });
