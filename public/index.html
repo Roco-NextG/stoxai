@@ -4121,7 +4121,10 @@ var KANBAN_RETRY_DELAY_MS = 3000;
 function kanbanRequest(url, options, onSuccess, onFail, attempt) {
   attempt = attempt || 0;
   fetch(url, options)
-    .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function(r) {
+      if (r.status === 409) return r.json().then(function(d) { d = d || {}; d.success = false; return d; });
+      if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+    })
     .then(function(data) {
       if (data && data.success === false) {
         showToast(data.message || 'Error al procesar la solicitud');
@@ -4332,7 +4335,7 @@ function renderKanbanGanttV1() {
     var nLanes = Math.max(1, lanesFin.length);
 
     var maxFin = null;
-    propios.forEach(function(it) { if (!it.t.completado && it.r.fin >= hoy && (!maxFin || it.r.fin > maxFin)) maxFin = it.r.fin; });
+    propios.forEach(function(it) { if (!ganttTieneEtiqueta(it.t, 'completed') && it.r.fin >= hoy && (!maxFin || it.r.fin > maxFin)) maxFin = it.r.fin; });
     var estado = maxFin
       ? '<span class="gantt-ocupado">Libre desde ' + ganttFmt(ganttSiguienteLaborable(maxFin)) + '</span>'
       : '<span class="gantt-libre">Libre ahora</span>';
@@ -4343,7 +4346,7 @@ function renderKanbanGanttV1() {
       var left = ganttDiasEntre(ini0, it.r.ini) * DW;
       var ancho = (ganttDiasEntre(it.r.ini, it.r.fin) + 1) * DW - 2;
       var tip = it.t.titulo + ' | ' + ganttFmt(it.r.ini) + ' - ' + ganttFmt(it.r.fin) + ' | ' + it.t.duracion_dias + ' d';
-      return '<div class="gantt-bar" style="left:' + left + 'px;width:' + ancho + 'px;top:' + (6 + it.lane * 26) + 'px;background:' + color + (it.t.completado ? ';opacity:.4' : '') + (it.t.fecha_fija ? ';outline:2px solid #c0392b;outline-offset:-2px' : '') + '" title="' + ganttEsc(tip) + '" onclick="abrirTarjetaDrawer(' + it.t.id + ')">' + ganttEsc(it.t.titulo) + '</div>';
+      return '<div class="gantt-bar" style="left:' + left + 'px;width:' + ancho + 'px;top:' + (6 + it.lane * 26) + 'px;background:' + color + (ganttTieneEtiqueta(it.t, 'completed') ? ';opacity:.4' : '') + (it.t.fecha_fija ? ';outline:2px solid #c0392b;outline-offset:-2px' : '') + '" title="' + ganttEsc(tip) + '" onclick="abrirTarjetaDrawer(' + it.t.id + ')">' + ganttEsc(it.t.titulo) + '</div>';
     }).join('');
 
     html += '<div class="gantt-row"><div class="gantt-label"><b>' + ganttEsc(b.nombre) + '</b>' + estado + '</div>' +
@@ -4386,7 +4389,7 @@ function ganttSolapa(a, b) { return a.ini <= b.fin && b.ini <= a.fin; }
 // Devuelve '' si el hueco esta libre, o un mensaje con el test que choca y el primer hueco libre.
 function ganttValidarHuecoV1(draft, bancoId, dias) {
   if (bancoId == null || !draft.fecha_inicio || !dias) return '';
-  if (ganttColumnaTerminada(draft.columna_id) || draft.completado) return '';
+  if (ganttColumnaTerminada(draft.columna_id) || ganttTieneEtiqueta(draft, 'completed')) return '';
   var propio = ganttRango({ fecha_inicio: draft.fecha_inicio, duracion_dias: dias });
   if (!propio) return '';
 
@@ -4394,7 +4397,7 @@ function ganttValidarHuecoV1(draft, bancoId, dias) {
   (kanbanTarjetas || []).forEach(function(t) {
     if (Number(t.banco_id) !== Number(bancoId)) return;
     if (kanbanDrawerMode === 'edit' && t.id === kanbanTarjetaActualId) return;
-    if (ganttColumnaTerminada(t.columna_id) || t.completado) return;
+    if (ganttColumnaTerminada(t.columna_id) || ganttTieneEtiqueta(t, 'completed')) return;
     var r = ganttRango(t);
     if (r) otros.push({ t: t, r: r });
   });
@@ -4482,7 +4485,7 @@ function ganttValidarHueco(draft, bancoId, dias) {
   var pos = conPos ? ganttPosicionDe(draft, bancoId) : null;
   if (conPos && pos == null) return 'Elige la posici\u00f3n del banco.';
   if (!draft.fecha_inicio || !dias) return '';
-  if (ganttColumnaTerminada(draft.columna_id) || draft.completado) return '';
+  if (ganttColumnaTerminada(draft.columna_id) || ganttTieneEtiqueta(draft, 'completed')) return '';
   var propio = ganttRango({ fecha_inicio: draft.fecha_inicio, duracion_dias: dias });
   if (!propio) return '';
 
@@ -4490,7 +4493,7 @@ function ganttValidarHueco(draft, bancoId, dias) {
   (kanbanTarjetas || []).forEach(function(t) {
     if (Number(t.banco_id) !== Number(bancoId)) return;
     if (kanbanDrawerMode === 'edit' && t.id === kanbanTarjetaActualId) return;
-    if (ganttColumnaTerminada(t.columna_id) || t.completado) return;
+    if (ganttColumnaTerminada(t.columna_id) || ganttTieneEtiqueta(t, 'completed')) return;
     if (conPos && t.posicion != null && t.posicion !== '' && Number(t.posicion) !== pos) return;
     var r = ganttRango(t);
     if (r) otros.push({ t: t, r: r });
@@ -4583,7 +4586,7 @@ function renderKanbanGantt() {
     var nLanes = Math.max(1, lanesFin.length);
 
     var maxFin = null;
-    propios.forEach(function(it) { if (!it.t.completado && it.r.fin >= hoy && (!maxFin || it.r.fin > maxFin)) maxFin = it.r.fin; });
+    propios.forEach(function(it) { if (!ganttTieneEtiqueta(it.t, 'completed') && it.r.fin >= hoy && (!maxFin || it.r.fin > maxFin)) maxFin = it.r.fin; });
     var estado = maxFin
       ? '<span class="gantt-ocupado">Libre desde ' + ganttFmt(ganttSiguienteLaborable(maxFin)) + '</span>'
       : '<span class="gantt-libre">Libre ahora</span>';
@@ -4594,7 +4597,7 @@ function renderKanbanGantt() {
       var left = ganttDiasEntre(ini0, it.r.ini) * DW;
       var ancho = (ganttDiasEntre(it.r.ini, it.r.fin) + 1) * DW - 2;
       var tip = it.t.titulo + ' | ' + ganttFmt(it.r.ini) + ' - ' + ganttFmt(it.r.fin) + ' | ' + it.t.duracion_dias + ' d';
-      return '<div class="gantt-bar" style="left:' + left + 'px;width:' + ancho + 'px;top:' + (6 + it.lane * 26) + 'px;background:' + color + (it.t.completado ? ';opacity:.4' : '') + (it.t.fecha_fija ? ';outline:2px solid #c0392b;outline-offset:-2px' : '') + '" title="' + ganttEsc(tip) + '" onclick="abrirTarjetaDrawer(' + it.t.id + ')">' + ganttEsc(it.t.titulo) + '</div>';
+      return '<div class="gantt-bar" style="left:' + left + 'px;width:' + ancho + 'px;top:' + (6 + it.lane * 26) + 'px;background:' + color + (ganttTieneEtiqueta(it.t, 'completed') ? ';opacity:.4' : '') + (it.t.fecha_fija ? ';outline:2px solid #c0392b;outline-offset:-2px' : '') + '" title="' + ganttEsc(tip) + '" onclick="abrirTarjetaDrawer(' + it.t.id + ')">' + ganttEsc(it.t.titulo) + '</div>';
     }).join('');
 
     html += '<div class="gantt-row"><div class="gantt-label"><b>' + ganttEsc(f.nombre) + '</b>' +
@@ -4627,7 +4630,7 @@ function renderKanbanCard(t) {
   if (t.duracion_dias) metaParts.push(t.duracion_dias + ' d');
   if (t.posicion) metaParts.push('Pos. ' + t.posicion);
   if (t.fecha_fija) metaParts.push('Fecha fija');
-  if (t.completado) metaParts.push('Completado');
+  
   var metaHtml = metaParts.length ? '<div class="kanban-card-meta-row">' + metaParts.join(' <span class="kanban-card-meta-sep">·</span> ') + '</div>' : '';
 
   return '<div class="kanban-card" draggable="true" data-tarjeta-id="' + t.id + '" ondragstart="kanbanDragStart(event,' + t.id + ')" ondragend="kanbanDragEnd(event)" onclick="abrirTarjetaDrawer(' + t.id + ')">' +
@@ -4753,7 +4756,7 @@ function rellenarDrawerConDraft() {
   document.getElementById('kt-duracion').value = (kanbanTarjetaDraft.duracion_dias != null ? kanbanTarjetaDraft.duracion_dias : '');
   ganttActualizarPosicion();
   document.getElementById('kt-fecha-fija').checked = !!kanbanTarjetaDraft.fecha_fija;
-  document.getElementById('kt-completado').checked = !!kanbanTarjetaDraft.completado;
+  
   document.getElementById('kt-tipo').value = kanbanTarjetaDraft.tipo_producto;
   document.getElementById('kt-descripcion').value = kanbanTarjetaDraft.descripcion;
 
@@ -4832,6 +4835,126 @@ function sincronizarEtiquetasTarjeta(tarjetaId, etiquetasAnteriores, etiquetasNu
   });
 }
 
+// ---- reflujo de fechas (mismo codigo en el servidor y en el portal) ----
+function rfAUtc(s) { var p = s.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
+function rfTxt(d) { return d.toISOString().slice(0, 10); }
+function rfSumar(s, n) { var d = rfAUtc(s); d.setUTCDate(d.getUTCDate() + n); return rfTxt(d); }
+function rfEsFinde(s) { var w = rfAUtc(s).getUTCDay(); return w === 0 || w === 6; }
+function rfPrimerLab(s) { var r = s; while (rfEsFinde(r)) r = rfSumar(r, 1); return r; }
+function rfSigLab(s) { return rfPrimerLab(rfSumar(s, 1)); }
+function rfFinDe(ini, dias) {
+  var f = rfPrimerLab(ini), rest = dias - 1;
+  while (rest > 0) { f = rfSumar(f, 1); if (!rfEsFinde(f)) rest--; }
+  return f;
+}
+function rfFmt(s) { return s.slice(8, 10) + '/' + s.slice(5, 7); }
+function rfEtq(t) { return (t.banco || 'banco') + (t.posicion ? ' (pos. ' + t.posicion + ')' : ''); }
+// otros: tests no completados del mismo banco/posicion, sin el editado: {id,titulo,responsable,banco,posicion,fija,ini,dias}
+// E: test editado con sus valores nuevos: {id,titulo,responsable,banco,posicion,ini,dias}
+// Devuelve { bloqueo, desplazados, riesgos, e }
+function rfPlan(otros, E, enCurso) {
+  var res = { bloqueo: '', desplazados: [], riesgos: [], e: null };
+  var e = { id: E.id, titulo: E.titulo, responsable: E.responsable, banco: E.banco, posicion: E.posicion, ini: rfPrimerLab(E.ini), dias: E.dias };
+  e.fin = rfFinDe(e.ini, e.dias);
+  res.e = e;
+  var lista = otros.map(function (t) {
+    var ini = rfPrimerLab(t.ini);
+    return { id: t.id, titulo: t.titulo, responsable: t.responsable, banco: t.banco, posicion: t.posicion, fija: !!t.fija,
+      iniOrig: t.ini, ini: ini, dias: t.dias, fin: rfFinDe(ini, t.dias) };
+  }).sort(function (a, b) { return a.ini < b.ini ? -1 : a.ini > b.ini ? 1 : a.id - b.id; });
+  var i, t;
+  for (i = 0; i < lista.length; i++) {
+    t = lista[i];
+    if (t.ini < e.ini && t.fin >= e.ini) {
+      res.bloqueo = 'El banco ' + rfEtq(e) + ' est\u00e1 ocupado por "' + t.titulo + '" (' + rfFmt(t.ini) + ' - ' + rfFmt(t.fin) + '). No se puede empezar antes de que termine.';
+      return res;
+    }
+  }
+  var frente = { fin: e.fin, owner: e };
+  for (i = 0; i < lista.length; i++) {
+    t = lista[i];
+    if (t.ini < e.ini) continue;
+    if (t.ini > frente.fin) break;
+    if (t.fija) {
+      if (frente.owner === e) {
+        res.bloqueo = 'Los cambios de "' + e.titulo + '" chocan con el test de fecha fija "' + t.titulo + '" (' + rfFmt(t.ini) + ' - ' + rfFmt(t.fin) + '). No se puede guardar; elige otras fechas.';
+        return res;
+      }
+      if (!enCurso) {
+        res.bloqueo = 'El desplazamiento empuja "' + frente.owner.titulo + '" (' + rfFmt(frente.owner.iniNueva) + ' - ' + rfFmt(frente.owner.finNueva) +
+          ') contra el test de fecha fija "' + t.titulo + '" (' + rfFmt(t.ini) + ' - ' + rfFmt(t.fin) + '). Como "' + e.titulo + '" no est\u00e1 "In progress", no se puede guardar; elige otras fechas.';
+        return res;
+      }
+      res.riesgos.push({ movido: frente.owner, fijo: t });
+    } else {
+      t.iniNueva = rfSigLab(frente.fin);
+      t.finNueva = rfFinDe(t.iniNueva, t.dias);
+      res.desplazados.push(t);
+      frente = { fin: t.finNueva, owner: t };
+    }
+  }
+  return res;
+}
+// ---- fin del reflujo ----
+
+// ---- Test Management: edicion de fechas con desplazamiento de los siguientes ----
+function ganttTieneEtiqueta(x, nombre) {
+  var ids = (x && x.etiquetas) || [];
+  return (kanbanEtiquetas || []).some(function(e) {
+    return ids.indexOf(e.id) !== -1 && String(e.nombre || '').replace(/\s+/g, ' ').trim().toLowerCase() === nombre;
+  });
+}
+function ganttDiaTxt(v) { var m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v || '')); return m ? m[1] : null; }
+function ganttPlanEdicion(draft, bancoId, dias) {
+  var vacio = { bloqueo: '', desplazados: [], riesgos: [] };
+  var conPos = ganttTienePosiciones(bancoId);
+  var pos = conPos ? ganttPosicionDe(draft, bancoId) : null;
+  if (conPos && pos == null) return { bloqueo: 'Elige la posici\u00f3n del banco.', desplazados: [], riesgos: [] };
+  var ini = ganttDiaTxt(draft.fecha_inicio);
+  if (bancoId == null || !ini || !dias) return vacio;
+  var t0 = (kanbanTarjetas || []).find(function(x) { return x.id === kanbanTarjetaActualId; });
+  if (!t0 || ganttTieneEtiqueta(draft, 'completed')) return vacio;
+  var pos0 = (t0.posicion == null || t0.posicion === '') ? null : Number(t0.posicion);
+  if (ganttDiaTxt(t0.fecha_inicio) === ini && Number(t0.duracion_dias) === dias && Number(t0.banco_id) === bancoId && pos0 === pos) return vacio;
+  var banco = ganttBancoPorId(bancoId);
+  var nombreBanco = banco ? banco.nombre : null;
+  var otros = [];
+  (kanbanTarjetas || []).forEach(function(t) {
+    if (t.id === kanbanTarjetaActualId || Number(t.banco_id) !== bancoId) return;
+    if (!ganttDiaTxt(t.fecha_inicio) || !(Number(t.duracion_dias) > 0)) return;
+    if (ganttTieneEtiqueta(t, 'completed')) return;
+    var p = (t.posicion == null || t.posicion === '') ? null : Number(t.posicion);
+    if (pos != null && p != null && p !== pos) return;
+    otros.push({ id: t.id, titulo: t.titulo, responsable: t.responsable, banco: nombreBanco, posicion: p,
+      fija: !!t.fecha_fija, ini: ganttDiaTxt(t.fecha_inicio), dias: Number(t.duracion_dias) });
+  });
+  return rfPlan(otros, { id: kanbanTarjetaActualId, titulo: draft.titulo, responsable: draft.responsable,
+    banco: nombreBanco, posicion: pos, ini: ini, dias: dias }, ganttTieneEtiqueta(draft, 'in progress'));
+}
+function ganttResumenPlan(plan) {
+  var s = 'Este cambio afecta a las fechas de otros tests:\n\n';
+  s += plan.desplazados.map(function(t) {
+    return '- "' + t.titulo + '" (' + (t.responsable || 'sin responsable') + '): empieza el ' + rfFmt(t.iniOrig) + ' -> ' + rfFmt(t.iniNueva) + ', acaba el ' + rfFmt(t.finNueva);
+  }).join('\n');
+  if (plan.riesgos.length) {
+    s += '\n\nATENCI\u00d3N: quedan solapados con tests de fecha fija:\n' + plan.riesgos.map(function(r) {
+      return '- "' + r.movido.titulo + '" con "' + r.fijo.titulo + '"';
+    }).join('\n') + '\nSe enviar\u00e1 un aviso urgente por Telegram a los afectados.';
+  }
+  return s + '\n\nSe avisar\u00e1 por Telegram a los responsables de los tests desplazados. \u00bfGuardar los cambios?';
+}
+function ganttAplicarDesplazadas(d) {
+  var lista = (d && d.desplazadas) || [];
+  if (!lista.length) return;
+  lista.forEach(function(x) {
+    var c = (kanbanTarjetas || []).find(function(y) { return y.id === x.id; });
+    if (c) c.fecha_inicio = x.fecha_inicio;
+  });
+  renderKanbanBoard();
+  if (document.getElementById('kanban-gantt')) renderKanbanGantt();
+  showToast('Se han desplazado ' + lista.length + ' test(s); se avisa a sus responsables');
+}
+
 function guardarCambiosTarjeta() {
   if (!kanbanTarjetaDraft) return;
   var draft = kanbanTarjetaDraft;
@@ -4846,10 +4969,15 @@ function guardarCambiosTarjeta() {
 
   var bancoId = draft.banco_id ? parseInt(draft.banco_id, 10) : null;
   var duracionDias = draft.duracion_dias ? parseInt(draft.duracion_dias, 10) : null;
-  var conflictoMsg = ganttValidarHueco(draft, bancoId, duracionDias);
+  var planEd = null;
+  var conflictoMsg = (kanbanDrawerMode === 'create') ? ganttValidarHueco(draft, bancoId, duracionDias) : '';
+  if (kanbanDrawerMode !== 'create') { planEd = ganttPlanEdicion(draft, bancoId, duracionDias); conflictoMsg = planEd.bloqueo; }
   if (conflictoMsg) { ganttMostrarConflicto(conflictoMsg); return; }
   ganttMostrarConflicto('');
   var posicionVal = ganttPosicionDe(draft, bancoId);
+  if (planEd && (planEd.desplazados.length || planEd.riesgos.length)) {
+    if (!window.confirm(ganttResumenPlan(planEd))) return;
+  }
 
   if (kanbanDrawerMode === 'create') {
     var payload = {
@@ -4943,6 +5071,7 @@ function guardarCambiosTarjeta() {
   if (draft.columna_id !== columnaAnterior) renderKanbanColumn(draft.columna_id);
 
   kanbanPost('edit-kanban-tarjeta', {
+    en_curso: ganttTieneEtiqueta(draft, 'in progress'),
     id: t.id,
     columna_id: draft.columna_id,
     titulo: draft.titulo,
@@ -4957,6 +5086,7 @@ function guardarCambiosTarjeta() {
     banco_id: bancoId
   }, function(d) {
     showToast((d && d.message) || 'Cambios guardados');
+    ganttAplicarDesplazadas(d);
     sincronizarEtiquetasTarjeta(t.id, etiquetasAnteriores, etiquetasNuevas, function() {});
   }, function() {
     t.columna_id = backup.columna_id;
@@ -7237,7 +7367,7 @@ setInterval(loadNoticias, 30000);
     </div>
     <div class="form-group"><label class="form-label">Duraci&oacute;n (d&iacute;as)</label><input type="number" min="1" step="1" class="form-input" id="kt-duracion" onblur="updateDraftField('duracion_dias', this.value)"></div>
     <div class="form-group"><label class="form-label"><input type="checkbox" id="kt-fecha-fija" onchange="updateDraftField('fecha_fija', this.checked)"> Fecha fija (no se desplaza si otro test se retrasa)</label></div>
-    <div class="form-group"><label class="form-label"><input type="checkbox" id="kt-completado" onchange="updateDraftField('completado', this.checked)"> Test completado (libera el banco)</label></div>
+    
     <div class="form-group"><label class="form-label">Tipo de producto</label><input class="form-input" id="kt-tipo" onblur="updateDraftField('tipo_producto', this.value)"></div>
     <div class="form-group"><label class="form-label">Descripción</label><textarea class="setup-notes" id="kt-descripcion" onblur="updateDraftField('descripcion', this.value)"></textarea></div>
     <div class="form-group"><label class="form-label">Banco de ensayo relacionado</label>
