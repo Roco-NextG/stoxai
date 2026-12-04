@@ -122,18 +122,44 @@ def eye_centers(width):
     cx = width // 2
     return (cx - EYE_GAP // 2 - EYE_W // 2, EYE_CY), (cx + EYE_GAP // 2 + EYE_W // 2, EYE_CY)
 
+CAPTION_TOP = 200
+
 def draw_caption(draw, width, text, color):
+    """Encoge la fuente hasta que quepa todo; si ni al tamano minimo entra,
+    trunca a lo que si entra y lo marca con '...' en vez de cortarlo fuera de pantalla."""
     if not text:
         return
-    font = get_font(26)
-    bbox = draw.textbbox((0, 0), text, font=font)
-    lines = wrap_lines(draw, text, font, width - 24) if bbox[2] - bbox[0] > width - 24 else [text]
-    y = 210
-    for line in lines[:2]:
+    max_width = width - 16
+    available_h = board.LCD_HEIGHT - CAPTION_TOP - 4
+
+    font_size = 26
+    best = None
+    while font_size >= 11:
+        font = get_font(font_size)
+        lines = wrap_lines(draw, text, font, max_width)
+        line_h = draw.textbbox((0, 0), "Ag", font=font)[3] + 5
+        max_lines_fit = max(1, available_h // line_h)
+        if len(lines) <= max_lines_fit:
+            best = (font, lines, line_h)
+            break
+        font_size -= 2
+
+    if best is None:
+        font = get_font(11)
+        line_h = draw.textbbox((0, 0), "Ag", font=font)[3] + 5
+        max_lines_fit = max(1, available_h // line_h)
+        lines = wrap_lines(draw, text, font, max_width)[:max_lines_fit]
+        if lines:
+            lines[-1] = lines[-1].rstrip() + "..."
+        best = (font, lines, line_h)
+
+    font, lines, line_h = best
+    y = CAPTION_TOP
+    for line in lines:
         lb = draw.textbbox((0, 0), line, font=font)
         tw = lb[2] - lb[0]
         draw.text(((width - tw) // 2, y), line, font=font, fill=color)
-        y += (lb[3] - lb[1]) + 6
+        y += line_h
 
 def _draw_brow(draw, i, cx, cy, hw, hh, fg, state):
     """i: 0=ojo izquierdo (en pantalla), 1=ojo derecho. Da personalidad/asimetria por estado."""
@@ -336,6 +362,30 @@ def recognize_command():
     result = json.loads(rec.FinalResult())
     return result.get("text", "").strip()
 
+def parse_fan_command(text):
+    """Busca un comando de ventilador (target + accion) en texto libre, tolerando palabras
+    de relleno y ambos ordenes. Devuelve (target, turn_on) o (None, None) si no encaja."""
+    words = [w for w in text.lower().split() if w != "[unk]" and w not in FILLER_WORDS]
+    if not words:
+        return None, None
+
+    turn_on = None
+    if words[0] in ON_WORDS + OFF_WORDS:
+        turn_on = words[0] in ON_WORDS
+        rest = words[1:]
+    elif words[-1] in ON_WORDS + OFF_WORDS:
+        turn_on = words[-1] in ON_WORDS
+        rest = words[:-1]
+    else:
+        return None, None
+
+    target = " ".join(rest)
+    if target == "todos":
+        return "todos", turn_on
+    if target in PLUGS:
+        return target, turn_on
+    return None, None
+
 def recognize_free_form(wav_path):
     """Transcripcion libre con Groq Whisper, para lo que no sea un comando de ventilador."""
     try:
@@ -380,25 +430,31 @@ def speak(response_key, ok=True, caption=""):
 def speak_dynamic(text):
     """Como speak(), pero sintetizando el texto en el momento (no hay audio pregrabado posible
     para una respuesta libre de Claude). Usa un proceso aparte para no cargar el modelo de Piper
-    en el servicio principal (RAM muy ajustada en esta Pi)."""
-    ok = True
+    en el servicio principal (RAM muy ajustada en esta Pi).
+    La respuesta ya es valida (vino del cerebro de Stock/Equipos) aunque la voz falle - por eso
+    siempre se muestra en pantalla como exito, la voz es solo un extra si da tiempo."""
+    audio_ok = True
     try:
         subprocess.run(
             ["python3", "/home/raspi002/speak_live.py", text, LIVE_TTS_PATH],
-            timeout=20, check=True, capture_output=True
+            timeout=45, check=True, capture_output=True
         )
+    except subprocess.TimeoutExpired:
+        print("Sintesis de voz en vivo tardo demasiado (>45s), se muestra solo en pantalla")
+        audio_ok = False
     except Exception as e:
-        print("Error sintetizando voz en vivo:", e)
-        ok = False
+        stderr = e.stderr.decode(errors="replace")[:300] if getattr(e, "stderr", None) else ""
+        print("Error sintetizando voz en vivo:", e, stderr)
+        audio_ok = False
 
-    draw_talking(ok, text)
-    if ok:
+    draw_talking(True, text)
+    if audio_ok:
         proc = subprocess.Popen(["paplay", "--device=alsa_output.platform-sound.stereo-fallback", LIVE_TTS_PATH])
         proc.wait()
     else:
-        time.sleep(1)
+        time.sleep(2)
     _stop_animation()
-    draw_result(text, ok=ok)
+    draw_result(text, ok=True)
 
 # --- Home Assistant ---
 def call_ha(entity_id, turn_on):
@@ -412,6 +468,27 @@ def call_ha(entity_id, turn_on):
         print("Error llamando a Home Assistant:", e)
         return False
 
+def execute_fan_command(target, turn_on):
+    if target == "todos":
+        results = {name: call_ha(entity_id, turn_on) for name, entity_id in PLUGS.items()}
+        ok = all(results.values())
+        estado = "encendidos" if turn_on else "apagados"
+        if ok:
+            board.set_rgb(0, 255, 0)
+            speak("todos_on" if turn_on else "todos_off", ok=True, caption=f"todos {estado}")
+        else:
+            board.set_rgb(255, 120, 0)
+            speak("error_todos", ok=False, caption="error HA")
+    else:
+        ok = call_ha(PLUGS[target], turn_on)
+        estado = "encendido" if turn_on else "apagado"
+        if ok:
+            board.set_rgb(0, 255, 0)
+            speak(f"{target.replace(' ', '_')}_{'on' if turn_on else 'off'}", ok=True, caption=f"{target} {estado}")
+        else:
+            board.set_rgb(255, 120, 0)
+            speak("error_individual", ok=False, caption="error HA")
+
 # --- Flujo principal al pulsar boton ---
 def on_button_press():
     try:
@@ -422,51 +499,29 @@ def on_button_press():
         text = recognize_command()
         print("Reconocido:", repr(text))
 
-        words = [w for w in text.split() if w != "[unk]" and w not in FILLER_WORDS]
+        target, turn_on = parse_fan_command(text)
 
-        turn_on = None
-        if words and words[0] in ON_WORDS + OFF_WORDS:
-            turn_on = words[0] in ON_WORDS
-            target = " ".join(words[1:])
-        elif words and words[-1] in ON_WORDS + OFF_WORDS:
-            turn_on = words[-1] in ON_WORDS
-            target = " ".join(words[:-1])
-        else:
-            target = ""
-
-        if target == "todos" and turn_on is not None:
-            results = {}
-            for name, entity_id in PLUGS.items():
-                results[name] = call_ha(entity_id, turn_on)
-            ok = all(results.values())
-            estado = "encendidos" if turn_on else "apagados"
-            if ok:
-                board.set_rgb(0, 255, 0)
-                speak("todos_on" if turn_on else "todos_off", ok=True, caption=f"todos {estado}")
-            else:
-                board.set_rgb(255, 120, 0)
-                speak("error_todos", ok=False, caption="error HA")
-        elif target in PLUGS and turn_on is not None:
-            ok = call_ha(PLUGS[target], turn_on)
-            estado = "encendido" if turn_on else "apagado"
-            if ok:
-                board.set_rgb(0, 255, 0)
-                speak(f"{target.replace(' ', '_')}_{'on' if turn_on else 'off'}", ok=True, caption=f"{target} {estado}")
-            else:
-                board.set_rgb(255, 120, 0)
-                speak("error_individual", ok=False, caption="error HA")
+        if target is not None:
+            execute_fan_command(target, turn_on)
         else:
             draw_thinking()
             free_text = recognize_free_form(REC_WAV)
             if free_text:
                 print("Libre (Groq):", repr(free_text))
-                reply, ok = query_voice_brain(free_text)
-                if ok:
-                    board.set_rgb(0, 180, 255)
-                    speak_dynamic(reply)
+                # Vosk a veces garabatea un comando de ventilador real - si Groq lo
+                # transcribio mas claro, dale una segunda oportunidad antes de mandarlo
+                # al cerebro de Stock/Equipos (que no sabe nada de ventiladores).
+                target2, turn_on2 = parse_fan_command(free_text)
+                if target2 is not None:
+                    execute_fan_command(target2, turn_on2)
                 else:
-                    board.set_rgb(255, 120, 0)
-                    speak("error_voice_brain", ok=False, caption="error de conexion")
+                    reply, ok = query_voice_brain(free_text)
+                    if ok:
+                        board.set_rgb(0, 180, 255)
+                        speak_dynamic(reply)
+                    else:
+                        board.set_rgb(255, 120, 0)
+                        speak("error_voice_brain", ok=False, caption="error de conexion")
             else:
                 board.set_rgb(255, 0, 0)
                 speak("no_entendido", ok=False, caption="no entendido")

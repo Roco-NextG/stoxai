@@ -257,7 +257,7 @@ claude
 - [x] Reactivado `netlify_poll.py` como servicio — el panel web de Fans ya refleja/controla la Pi real de nuevo.
 - [x] Preguntas libres de Stock/Equipos por voz: Groq Whisper transcribe → nuevo endpoint `POST /api/voice/query` en `glab-api` (Claude + tools sobre los webhooks de n8n ya existentes y la Postgres de equipos) responde de verdad → se sintetiza y se habla. No se usó el workflow de Telegram en n8n (seguimos sin acceso), se construyó el mismo tipo de lógica directamente en `glab-api`.
 - [ ] Reusar la lógica real del bot de Telegram en n8n en vez de la versión propia en `glab-api`, si se consigue acceso a n8n (para no mantener dos "cerebros").
-- [ ] Acelerar la síntesis de voz dinámica (~15-20s hoy, limitado por la RAM de la Pi).
+- [ ] Acelerar la síntesis de voz dinámica (~20-35s hoy bajo carga real, limitado por la RAM de la Pi).
 - [ ] Reproducción de canciones (baja prioridad).
 
 ### 🟢 Hardware pendiente de comprar/configurar
