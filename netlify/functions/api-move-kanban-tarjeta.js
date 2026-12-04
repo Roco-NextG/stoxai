@@ -1,9 +1,13 @@
+import { exigirUsuario, cabecerasKanban } from "../lib/kanban-sesion.js";
+
 export default async (request) => {
   try {
+    const { respuesta, ...quien } = await exigirUsuario(request);
+    if (respuesta) return respuesta;
     const { id, ...rest } = await request.json();
     const response = await fetch(
       `https://stockserver.tail78d0c3.ts.net/glab-api/api/kanban/tarjetas/${id}/mover`,
-      { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": process.env.GLAB_API_KEY }, body: JSON.stringify(rest) }
+      { method: "POST", headers: cabecerasKanban(quien, { "Content-Type": "application/json" }), body: JSON.stringify(rest) }
     );
     const data = await response.json();
     return new Response(JSON.stringify(data), {

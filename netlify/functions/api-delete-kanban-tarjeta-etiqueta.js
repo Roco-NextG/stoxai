@@ -1,9 +1,13 @@
+import { exigirUsuario, cabecerasKanban } from "../lib/kanban-sesion.js";
+
 export default async (request) => {
   try {
+    const { respuesta, ...quien } = await exigirUsuario(request);
+    if (respuesta) return respuesta;
     const { tarjeta_id, etiqueta_id } = await request.json();
     const response = await fetch(
       `https://stockserver.tail78d0c3.ts.net/glab-api/api/kanban/tarjetas/${tarjeta_id}/etiquetas/${etiqueta_id}`,
-      { method: "DELETE", headers: { "x-api-key": process.env.GLAB_API_KEY } }
+      { method: "DELETE", headers: cabecerasKanban(quien) }
     );
     const data = await response.json();
     return new Response(JSON.stringify(data), {
