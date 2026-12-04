@@ -5,8 +5,10 @@ import json
 import time
 import wave
 import subprocess
+import threading
 import requests
 import traceback
+import numpy as np
 from whisplay_client import create_whisplay_hardware
 from PIL import Image, ImageDraw, ImageFont
 from vosk import Model, KaldiRecognizer
@@ -62,15 +64,12 @@ def get_font(size=40):
         return ImageFont.load_default()
 
 def rgb565_bytes(image):
-    rgb = image.convert("RGB")
-    output = bytearray()
-    for y in range(rgb.height):
-        for x in range(rgb.width):
-            r, g, b = rgb.getpixel((x, y))
-            value = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
-            output.append((value >> 8) & 0xFF)
-            output.append(value & 0xFF)
-    return bytes(output)
+    arr = np.asarray(image.convert("RGB"), dtype=np.uint16)
+    r = (arr[:, :, 0] & 0xF8) << 8
+    g = (arr[:, :, 1] & 0xFC) << 3
+    b = arr[:, :, 2] >> 3
+    value = (r | g | b).astype(">u2")
+    return value.tobytes()
 
 def wrap_lines(draw, text, font, max_width):
     words = text.split()
@@ -118,7 +117,10 @@ def draw_caption(draw, width, text, color):
         draw.text(((width - tw) // 2, y), line, font=font, fill=color)
         y += (lb[3] - lb[1]) + 6
 
-def draw_face(state, caption=""):
+def draw_face(state, caption="", eye_open=1.0, pupil_dx=0, pupil_dy=0, mouth_open=None):
+    """eye_open: 0 (cerrado/parpadeo) a 1 (abierto) - solo afecta idle.
+    pupil_dx/dy: desplazamiento de la pupila en listening/thinking (animacion de mirada).
+    mouth_open: None = sin boca, 0..1 = dibuja boca con esa apertura (animacion al hablar)."""
     width, height = board.LCD_WIDTH, board.LCD_HEIGHT
     bg = EYE_BG[state]
     fg = (235, 245, 255)
@@ -131,38 +133,95 @@ def draw_face(state, caption=""):
         box = [cx - hw, cy - hh, cx + hw, cy + hh]
 
         if state == "idle":
-            flat = [cx - hw, cy - hh // 3, cx + hw, cy + hh // 3]
-            draw.rounded_rectangle(flat, radius=hh // 3, fill=fg)
-        elif state == "listening":
+            open_h = max(2, int(hh * 0.55 * eye_open))
+            flat = [cx - hw, cy - open_h, cx + hw, cy + open_h]
+            draw.rounded_rectangle(flat, radius=max(2, open_h), fill=fg)
+        elif state in ("listening", "thinking"):
             draw.ellipse(box, fill=fg)
             pr = 10
-            draw.ellipse([cx - pr, cy - pr, cx + pr, cy + pr], fill=(20, 30, 40))
-        elif state == "thinking":
-            draw.ellipse(box, fill=fg)
-            pr = 10
-            poff = -hh // 2 + pr + 4
-            draw.ellipse([cx - pr, cy + poff - pr, cx + pr, cy + poff + pr], fill=(20, 30, 40))
+            pcx = cx + pupil_dx
+            pcy = cy + pupil_dy
+            draw.ellipse([pcx - pr, pcy - pr, pcx + pr, pcy + pr], fill=(20, 30, 40))
         elif state == "success":
             draw.arc([cx - hw, cy - hh, cx + hw, cy + hh], start=200, end=340, fill=fg, width=14)
         elif state == "error":
             draw.line([cx - hw * 0.7, cy - hh * 0.6, cx + hw * 0.7, cy + hh * 0.6], fill=fg, width=12)
             draw.line([cx - hw * 0.7, cy + hh * 0.6, cx + hw * 0.7, cy - hh * 0.6], fill=fg, width=12)
 
+    if mouth_open is not None:
+        cx = width // 2
+        mw = 46
+        mh = max(4, int(34 * mouth_open))
+        my = EYE_CY + EYE_H // 2 + 26
+        draw.rounded_rectangle([cx - mw // 2, my - mh // 2, cx + mw // 2, my + mh // 2],
+                                radius=max(2, mh // 2), fill=fg)
+
     draw_caption(draw, width, caption, fg if state != "idle" else (180, 195, 220))
     board.draw_image(0, 0, width, height, rgb565_bytes(image))
 
+# --- Animacion en segundo plano (parpadeo en idle, boca al hablar) ---
+_anim_stop = threading.Event()
+_anim_thread = None
+
+def _run_animation(worker):
+    global _anim_thread
+    _anim_stop.clear()
+    _anim_thread = threading.Thread(target=worker, daemon=True)
+    _anim_thread.start()
+
+def _stop_animation():
+    _anim_stop.set()
+    if _anim_thread is not None:
+        _anim_thread.join(timeout=1)
+
+def _idle_blink_worker():
+    while not _anim_stop.is_set():
+        draw_face("idle", "GEZE", eye_open=1.0)
+        if _anim_stop.wait(3.2):
+            break
+        draw_face("idle", "GEZE", eye_open=0.05)
+        if _anim_stop.wait(0.12):
+            break
+
 def draw_idle():
-    draw_face("idle", "GEZE")
+    _stop_animation()
+    _run_animation(_idle_blink_worker)
+
+def _listening_pulse_worker():
+    offsets = [(-6, 0), (0, -4), (6, 0), (0, 4)]
+    i = 0
+    while not _anim_stop.is_set():
+        dx, dy = offsets[i % len(offsets)]
+        draw_face("listening", "Escuchando...", pupil_dx=dx, pupil_dy=dy)
+        i += 1
+        if _anim_stop.wait(0.35):
+            break
 
 def draw_listening():
-    draw_face("listening", "Escuchando...")
+    _stop_animation()
+    _run_animation(_listening_pulse_worker)
 
 def draw_thinking():
     # reservado para cuando la respuesta tarde (p.ej. ida y vuelta a la nube en Fase 3)
-    draw_face("thinking", "Pensando...")
+    _stop_animation()
+    draw_face("thinking", "Pensando...", pupil_dy=-14)
 
 def draw_result(text, ok=True):
+    _stop_animation()
     draw_face("success" if ok else "error", text.upper())
+
+def _talking_worker(state, caption):
+    mouths = [0.0, 0.35, 0.8, 0.4, 0.9, 0.2]
+    i = 0
+    while not _anim_stop.is_set():
+        draw_face(state, caption, mouth_open=mouths[i % len(mouths)])
+        i += 1
+        if _anim_stop.wait(0.12):
+            break
+
+def draw_talking(ok, caption):
+    _stop_animation()
+    _run_animation(lambda: _talking_worker("success" if ok else "error", caption))
 
 # --- Grabacion y reconocimiento ---
 def record_audio():
@@ -188,9 +247,13 @@ def recognize_command():
     return result.get("text", "").strip()
 
 # --- Voz (confirmacion, pre-generada con generate_responses.py) ---
-def speak(response_key):
+def speak(response_key, ok=True, caption=""):
     wav_path = os.path.join(RESPONSES_DIR, f"{response_key}.wav")
-    subprocess.run(["paplay", "--device=alsa_output.platform-sound.stereo-fallback", wav_path])
+    draw_talking(ok, caption)
+    proc = subprocess.Popen(["paplay", "--device=alsa_output.platform-sound.stereo-fallback", wav_path])
+    proc.wait()
+    _stop_animation()
+    draw_result(caption, ok=ok)
 
 # --- Home Assistant ---
 def call_ha(entity_id, turn_on):
@@ -234,27 +297,22 @@ def on_button_press():
             estado = "encendidos" if turn_on else "apagados"
             if ok:
                 board.set_rgb(0, 255, 0)
-                draw_result(f"todos {estado}", ok=True)
-                speak("todos_on" if turn_on else "todos_off")
+                speak("todos_on" if turn_on else "todos_off", ok=True, caption=f"todos {estado}")
             else:
                 board.set_rgb(255, 120, 0)
-                draw_result("error HA", ok=False)
-                speak("error_todos")
+                speak("error_todos", ok=False, caption="error HA")
         elif target in PLUGS and turn_on is not None:
             ok = call_ha(PLUGS[target], turn_on)
             estado = "encendido" if turn_on else "apagado"
             if ok:
                 board.set_rgb(0, 255, 0)
-                draw_result(f"{target} {estado}", ok=True)
-                speak(f"{target.replace(' ', '_')}_{'on' if turn_on else 'off'}")
+                speak(f"{target.replace(' ', '_')}_{'on' if turn_on else 'off'}", ok=True, caption=f"{target} {estado}")
             else:
                 board.set_rgb(255, 120, 0)
-                draw_result("error HA", ok=False)
-                speak("error_individual")
+                speak("error_individual", ok=False, caption="error HA")
         else:
             board.set_rgb(255, 0, 0)
-            draw_result("no entendido", ok=False)
-            speak("no_entendido")
+            speak("no_entendido", ok=False, caption="no entendido")
 
         time.sleep(2)
         draw_idle()
@@ -281,4 +339,5 @@ try:
 except KeyboardInterrupt:
     pass
 finally:
+    _stop_animation()
     board.cleanup()
