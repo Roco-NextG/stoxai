@@ -252,11 +252,11 @@ claude
 
 #### Agente de voz físico (Raspberry Pi 3A+ + Whisplay HAT) — ver [raspi-voice/README.md](../raspi-voice/README.md)
 
-- [x] Reconocimiento y voz en español, avatar de ojos con expresiones por estado, respuestas pregrabadas sin delay.
+- [x] Reconocimiento y voz en español, avatar de ojos animado (parpadeo, cejas asimétricas, boca al hablar, rebote de "aterrizaje", LED respirando) con expresiones por estado, respuestas pregrabadas sin delay.
 - [x] Scripts versionados en `raspi-voice/`, secretos movidos a `.env` en la Pi (ya no hay tokens en el código).
 - [x] Reactivado `netlify_poll.py` como servicio — el panel web de Fans ya refleja/controla la Pi real de nuevo.
-- [ ] Webhook "StoxAI - Voice Agent" en n8n (reusa la lógica Claude+tools del bot de Telegram) — bloqueado, falta acceso a n8n.
-- [ ] STT en la nube (Groq Whisper) para preguntas libres de Stock/Equipos, más allá de los comandos de ventiladores.
+- [x] STT en la nube (Groq Whisper) conectado para lo que no sea un comando de ventilador — transcribe y lo confirma, pero todavía no responde preguntas reales (falta el webhook de abajo).
+- [ ] Webhook "StoxAI - Voice Agent" en n8n (reusa la lógica Claude+tools del bot de Telegram) para que la transcripción libre responda Stock/Equipos de verdad — bloqueado, falta acceso a n8n.
 - [ ] Reproducción de canciones (baja prioridad).
 
 ### 🟢 Hardware pendiente de comprar/configurar

@@ -15,6 +15,7 @@ RESPONSES = {
     "error_individual": "Uy, no pude conectar con Home Assistant. Inténtalo de nuevo.",
     "error_todos": "Uy, hubo un problema con los ventiladores. Inténtalo de nuevo.",
     "no_entendido": "No te he entendido bien. ¿Puedes repetirlo?",
+    "libre_no_implementado": "Te escuché, pero todavía no sé responder preguntas de stock o equipos. Eso llega pronto.",
 }
 
 os.makedirs(OUT_DIR, exist_ok=True)

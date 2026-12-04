@@ -6,6 +6,7 @@ import time
 import wave
 import subprocess
 import threading
+import random
 import requests
 import traceback
 import numpy as np
@@ -16,6 +17,10 @@ from vosk import Model, KaldiRecognizer
 # --- Configuracion Home Assistant (cargada desde ~/.env via systemd EnvironmentFile) ---
 HA_URL = os.environ["HA_URL"]
 HA_TOKEN = os.environ["HA_TOKEN"]
+
+# --- Groq Whisper (STT en la nube para preguntas libres, fuera de los comandos de ventiladores) ---
+GROQ_API_KEY = os.environ["GROQ_API_KEY"]
+GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 
 PLUGS = {
     "ventilador uno": "switch.wharehouse_fan1",
@@ -117,23 +122,50 @@ def draw_caption(draw, width, text, color):
         draw.text(((width - tw) // 2, y), line, font=font, fill=color)
         y += (lb[3] - lb[1]) + 6
 
-def draw_face(state, caption="", eye_open=1.0, pupil_dx=0, pupil_dy=0, mouth_open=None):
+def _draw_brow(draw, i, cx, cy, hw, hh, fg, state):
+    """i: 0=ojo izquierdo (en pantalla), 1=ojo derecho. Da personalidad/asimetria por estado."""
+    by = cy - hh - 16
+    bw = hw * 0.9
+
+    if state == "idle":
+        draw.arc([cx - bw, by - 4, cx + bw, by + 14], start=205, end=335, fill=fg, width=5)
+    elif state == "listening":
+        draw.arc([cx - bw, by - 14, cx + bw, by + 4], start=200, end=340, fill=fg, width=6)
+    elif state == "thinking":
+        if i == 0:
+            draw.arc([cx - bw, by - 20, cx + bw, by - 2], start=195, end=345, fill=fg, width=6)
+        else:
+            draw.line([cx - bw, by + 6, cx + bw, by + 2], fill=fg, width=6)
+    elif state == "success":
+        draw.arc([cx - bw, by - 18, cx + bw, by], start=200, end=340, fill=fg, width=6)
+    elif state == "error":
+        if i == 0:
+            draw.line([cx - bw, by - 6, cx + bw, by + 10], fill=fg, width=6)
+        else:
+            draw.line([cx - bw, by + 10, cx + bw, by - 6], fill=fg, width=6)
+
+def draw_face(state, caption="", eye_open=1.0, left_open=None, right_open=None,
+              pupil_dx=0, pupil_dy=0, mouth_open=None, squash=1.0):
     """eye_open: 0 (cerrado/parpadeo) a 1 (abierto) - solo afecta idle.
+    left_open/right_open: override por ojo (para guinos) - si None, usan eye_open.
     pupil_dx/dy: desplazamiento de la pupila en listening/thinking (animacion de mirada).
-    mouth_open: None = sin boca, 0..1 = dibuja boca con esa apertura (animacion al hablar)."""
+    mouth_open: None = sin boca, 0..1 = dibuja boca con esa apertura (animacion al hablar).
+    squash: 1.0 normal, <1 aplastado, >1 estirado - para el rebote de "aterrizaje" al llegar a un estado."""
     width, height = board.LCD_WIDTH, board.LCD_HEIGHT
     bg = EYE_BG[state]
     fg = (235, 245, 255)
     image = Image.new("RGB", (width, height), bg)
     draw = ImageDraw.Draw(image)
     (lx, ly), (rx, ry) = eye_centers(width)
+    eye_opens = [left_open if left_open is not None else eye_open,
+                 right_open if right_open is not None else eye_open]
 
-    for (cx, cy) in [(lx, ly), (rx, ry)]:
-        hw, hh = EYE_W // 2, EYE_H // 2
+    for i, (cx, cy) in enumerate([(lx, ly), (rx, ry)]):
+        hw, hh = EYE_W // 2, max(4, int(EYE_H // 2 * squash))
         box = [cx - hw, cy - hh, cx + hw, cy + hh]
 
         if state == "idle":
-            open_h = max(2, int(hh * 0.55 * eye_open))
+            open_h = max(2, int(hh * 0.55 * eye_opens[i]))
             flat = [cx - hw, cy - open_h, cx + hw, cy + open_h]
             draw.rounded_rectangle(flat, radius=max(2, open_h), fill=fg)
         elif state in ("listening", "thinking"):
@@ -148,6 +180,8 @@ def draw_face(state, caption="", eye_open=1.0, pupil_dx=0, pupil_dy=0, mouth_ope
             draw.line([cx - hw * 0.7, cy - hh * 0.6, cx + hw * 0.7, cy + hh * 0.6], fill=fg, width=12)
             draw.line([cx - hw * 0.7, cy + hh * 0.6, cx + hw * 0.7, cy - hh * 0.6], fill=fg, width=12)
 
+        _draw_brow(draw, i, cx, cy, hw, hh, fg, state)
+
     if mouth_open is not None:
         cx = width // 2
         mw = 46
@@ -158,6 +192,12 @@ def draw_face(state, caption="", eye_open=1.0, pupil_dx=0, pupil_dy=0, mouth_ope
 
     draw_caption(draw, width, caption, fg if state != "idle" else (180, 195, 220))
     board.draw_image(0, 0, width, height, rgb565_bytes(image))
+
+def _squash_land(state, caption, **kwargs):
+    """Rebote rapido (aplastar-estirar-asentar) al llegar a un estado nuevo, ~0.3s."""
+    for s in (0.6, 1.18, 0.92, 1.0):
+        draw_face(state, caption, squash=s, **kwargs)
+        time.sleep(0.07)
 
 # --- Animacion en segundo plano (parpadeo en idle, boca al hablar) ---
 _anim_stop = threading.Event()
@@ -177,15 +217,47 @@ def _stop_animation():
 def _idle_blink_worker():
     while not _anim_stop.is_set():
         draw_face("idle", "GEZE", eye_open=1.0)
-        if _anim_stop.wait(3.2):
+        if _anim_stop.wait(random.uniform(1.8, 2.2)):
             break
-        draw_face("idle", "GEZE", eye_open=0.05)
-        if _anim_stop.wait(0.12):
+        if random.random() < 0.12:
+            # guino: un solo ojo (al azar) se cierra, el otro se queda abierto
+            if random.random() < 0.5:
+                draw_face("idle", "GEZE", left_open=0.05, right_open=1.0)
+            else:
+                draw_face("idle", "GEZE", left_open=1.0, right_open=0.05)
+        else:
+            draw_face("idle", "GEZE", eye_open=0.05)
+        if _anim_stop.wait(0.18):
             break
+
+_led_stop = threading.Event()
+_led_thread = None
+
+def _led_breathe_worker():
+    t = 0.0
+    while not _led_stop.is_set():
+        phase = t % 1.0  # 1 Hz, como el pulso de antena de la referencia
+        level = int(10 + 50 * (1 - abs(phase - 0.5) * 2))
+        board.set_rgb(0, 0, level)
+        t += 0.05
+        if _led_stop.wait(0.05):
+            break
+
+def _start_led_breathe():
+    global _led_thread
+    _led_stop.clear()
+    _led_thread = threading.Thread(target=_led_breathe_worker, daemon=True)
+    _led_thread.start()
+
+def _stop_led_breathe():
+    _led_stop.set()
+    if _led_thread is not None:
+        _led_thread.join(timeout=1)
 
 def draw_idle():
     _stop_animation()
     _run_animation(_idle_blink_worker)
+    _start_led_breathe()
 
 def _listening_pulse_worker():
     offsets = [(-6, 0), (0, -4), (6, 0), (0, 4)]
@@ -199,16 +271,21 @@ def _listening_pulse_worker():
 
 def draw_listening():
     _stop_animation()
+    _stop_led_breathe()
+    _squash_land("listening", "Escuchando...")
     _run_animation(_listening_pulse_worker)
 
 def draw_thinking():
     # reservado para cuando la respuesta tarde (p.ej. ida y vuelta a la nube en Fase 3)
     _stop_animation()
-    draw_face("thinking", "Pensando...", pupil_dy=-14)
+    _stop_led_breathe()
+    _squash_land("thinking", "Pensando...", pupil_dy=-14)
 
 def draw_result(text, ok=True):
     _stop_animation()
-    draw_face("success" if ok else "error", text.upper())
+    _stop_led_breathe()
+    state = "success" if ok else "error"
+    _squash_land(state, text.upper())
 
 def _talking_worker(state, caption):
     mouths = [0.0, 0.35, 0.8, 0.4, 0.9, 0.2]
@@ -245,6 +322,23 @@ def recognize_command():
         rec.AcceptWaveform(data)
     result = json.loads(rec.FinalResult())
     return result.get("text", "").strip()
+
+def recognize_free_form(wav_path):
+    """Transcripcion libre con Groq Whisper, para lo que no sea un comando de ventilador.
+    Por ahora solo transcribe (para confirmar el pipeline) - responder preguntas reales
+    de Stock/Equipos queda para cuando conectemos el webhook de n8n (Fase 2-4)."""
+    try:
+        with open(wav_path, "rb") as f:
+            files = {"file": (os.path.basename(wav_path), f, "audio/wav")}
+            data = {"model": "whisper-large-v3-turbo", "language": "es", "response_format": "json"}
+            headers = {"Authorization": f"Bearer {GROQ_API_KEY}"}
+            r = requests.post(GROQ_STT_URL, headers=headers, files=files, data=data, timeout=15)
+        if r.status_code == 200:
+            return r.json().get("text", "").strip()
+        print(f"Groq STT error: status={r.status_code} body={r.text[:200]}")
+    except Exception as e:
+        print("Error llamando a Groq:", e)
+    return ""
 
 # --- Voz (confirmacion, pre-generada con generate_responses.py) ---
 def speak(response_key, ok=True, caption=""):
@@ -311,12 +405,18 @@ def on_button_press():
                 board.set_rgb(255, 120, 0)
                 speak("error_individual", ok=False, caption="error HA")
         else:
-            board.set_rgb(255, 0, 0)
-            speak("no_entendido", ok=False, caption="no entendido")
+            draw_thinking()
+            free_text = recognize_free_form(REC_WAV)
+            if free_text:
+                print("Libre (Groq):", repr(free_text))
+                board.set_rgb(255, 180, 0)
+                speak("libre_no_implementado", ok=False, caption=free_text)
+            else:
+                board.set_rgb(255, 0, 0)
+                speak("no_entendido", ok=False, caption="no entendido")
 
         time.sleep(2)
-        draw_idle()
-        board.set_rgb(0, 0, 0)
+        draw_idle()  # tambien retoma el pulso del LED (respiracion ~1Hz)
     except Exception:
         print("=== ERROR EN on_button_press ===")
         traceback.print_exc()
@@ -340,4 +440,5 @@ except KeyboardInterrupt:
     pass
 finally:
     _stop_animation()
+    _stop_led_breathe()
     board.cleanup()
