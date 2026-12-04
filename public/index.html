@@ -4238,7 +4238,7 @@ function ganttParseDia(s) {
   return isNaN(d.getTime()) ? null : d;
 }
 function ganttSumar(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
-function ganttEsFinde(d) { var w = d.getDay(); return w === 0 || w === 6; }
+function ganttEsFinde(d) { var w = d.getDay(); if (w === 0 || w === 6) return true; return bcnEsFestivo(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)); }
 function ganttDiasEntre(a, b) { return Math.round((b.getTime() - a.getTime()) / 86400000); }
 function ganttFmt(d) {
   var dd = d.getDate(), mm = d.getMonth() + 1;
@@ -4837,11 +4837,47 @@ function sincronizarEtiquetasTarjeta(tarjetaId, etiquetasAnteriores, etiquetasNu
   });
 }
 
+// ===== Calendario laboral de Barcelona (mismo codigo en el servidor y en el portal) =====
+// Calendario laboral de Barcelona (nacional + Catalunya + locales de Barcelona).
+// Los festivos se calculan por regla; AJUSTES permite corregir un anio concreto sin tocar la regla.
+// Local (Barcelona): Lunes de Pascua Granada (Pascua + 50 dias) y La Merce (24 sep).
+// Comprobado contra el calendario oficial de 2026 y 2027 (ver pruebas). Los locales de 2028 en adelante
+// se publican cada anio: revisar y, si cambian, anadirlos en AJUSTES.
+var BCN_AJUSTES = {
+  // 'YYYY': { anadir: ['YYYY-MM-DD'], quitar: ['YYYY-MM-DD'] }
+};
+var bcnCache = {};
+function bcnP(n) { return n < 10 ? '0' + n : '' + n; }
+function bcnFmt(a, m, d) { return a + '-' + bcnP(m) + '-' + bcnP(d); }
+function bcnSumaDias(s, n) { var d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.getUTCFullYear() + '-' + bcnP(d.getUTCMonth() + 1) + '-' + bcnP(d.getUTCDate()); }
+function bcnPascua(a) { // Domingo de Pascua (algoritmo de Meeus/Jones/Butcher)
+  var A = a % 19, B = Math.floor(a / 100), C = a % 100, D = Math.floor(B / 4), E = B % 4;
+  var F = Math.floor((B + 8) / 25), G = Math.floor((B - F + 1) / 3);
+  var H = (19 * A + B - D - G + 15) % 30, I = Math.floor(C / 4), K = C % 4;
+  var L = (32 + 2 * E + 2 * I - H - K) % 7, M = Math.floor((A + 11 * H + 22 * L) / 451);
+  var mes = Math.floor((H + L - 7 * M + 114) / 31), dia = ((H + L - 7 * M + 114) % 31) + 1;
+  return bcnFmt(a, mes, dia);
+}
+function bcnFestivosDe(a) {
+  if (bcnCache[a]) return bcnCache[a];
+  var p = bcnPascua(a), s = {};
+  [bcnFmt(a, 1, 1), bcnFmt(a, 1, 6), bcnSumaDias(p, -2), bcnSumaDias(p, 1), bcnFmt(a, 5, 1), bcnSumaDias(p, 50),
+   bcnFmt(a, 6, 24), bcnFmt(a, 8, 15), bcnFmt(a, 9, 11), bcnFmt(a, 9, 24), bcnFmt(a, 10, 12), bcnFmt(a, 11, 1),
+   bcnFmt(a, 12, 6), bcnFmt(a, 12, 8), bcnFmt(a, 12, 25), bcnFmt(a, 12, 26)].forEach(function (f) { s[f] = 1; });
+  var aj = BCN_AJUSTES[String(a)];
+  if (aj) { (aj.anadir || []).forEach(function (f) { s[f] = 1; }); (aj.quitar || []).forEach(function (f) { delete s[f]; }); }
+  bcnCache[a] = s;
+  return s;
+}
+function bcnEsFestivo(s) { return !!bcnFestivosDe(parseInt(s.slice(0, 4), 10))[s]; }
+function bcnEsFinde(s) { var w = new Date(s + 'T00:00:00Z').getUTCDay(); return w === 0 || w === 6; }
+function bcnNoLaborable(s) { return bcnEsFinde(s) || bcnEsFestivo(s); }
+
 // ---- reflujo de fechas (mismo codigo en el servidor y en el portal) ----
 function rfAUtc(s) { var p = s.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
 function rfTxt(d) { return d.toISOString().slice(0, 10); }
 function rfSumar(s, n) { var d = rfAUtc(s); d.setUTCDate(d.getUTCDate() + n); return rfTxt(d); }
-function rfEsFinde(s) { var w = rfAUtc(s).getUTCDay(); return w === 0 || w === 6; }
+function rfEsFinde(s) { return bcnNoLaborable(s); }
 function rfPrimerLab(s) { var r = s; while (rfEsFinde(r)) r = rfSumar(r, 1); return r; }
 function rfSigLab(s) { return rfPrimerLab(rfSumar(s, 1)); }
 function rfFinDe(ini, dias) {
@@ -4986,6 +5022,20 @@ function ganttRellenarResponsables(valor) {
   }
 }
 
+// ---- Test Management: reglas de fechas (el servidor las vuelve a comprobar al guardar) ----
+var GANTT_DURACION_MAX = 260; // dias laborables (aprox. un anio)
+function ganttReglasFecha(draft, dias) {
+  var ini = ganttDiaTxt(draft.fecha_inicio);
+  var t0 = (kanbanDrawerMode === 'create') ? null : (kanbanTarjetas || []).find(function(x) { return x.id === kanbanTarjetaActualId; });
+  if (ini && (!t0 || ganttDiaTxt(t0.fecha_inicio) !== ini) && bcnNoLaborable(ini)) {
+    return 'Un test no puede empezar en fin de semana ni en festivo (' + rfFmt(ini) + '). Elige un d\u00eda laborable; puede continuar durante ellos.';
+  }
+  if (dias !== null && (!t0 || Number(t0.duracion_dias) !== dias) && !(dias >= 1 && dias <= GANTT_DURACION_MAX)) {
+    return 'La duraci\u00f3n debe ser de 1 a ' + GANTT_DURACION_MAX + ' d\u00edas laborables (aprox. un a\u00f1o).';
+  }
+  return '';
+}
+
 function guardarCambiosTarjeta() {
   if (!kanbanTarjetaDraft) return;
   var draft = kanbanTarjetaDraft;
@@ -5000,6 +5050,8 @@ function guardarCambiosTarjeta() {
 
   var bancoId = draft.banco_id ? parseInt(draft.banco_id, 10) : null;
   var duracionDias = draft.duracion_dias ? parseInt(draft.duracion_dias, 10) : null;
+  var reglaMsg = ganttReglasFecha(draft, duracionDias);
+  if (reglaMsg) { ganttMostrarConflicto(reglaMsg); return; }
   var planEd = null;
   var conflictoMsg = (kanbanDrawerMode === 'create') ? ganttValidarHueco(draft, bancoId, duracionDias) : '';
   if (kanbanDrawerMode !== 'create') { planEd = ganttPlanEdicion(draft, bancoId, duracionDias); conflictoMsg = planEd.bloqueo; }
