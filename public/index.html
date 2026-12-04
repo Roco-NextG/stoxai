@@ -48,6 +48,8 @@
   .sidepanel.collapsed .sidepanel-item{justify-content:center;padding:11px 0;}
   .sidepanel-item-initial{display:none;}
   .sidepanel.collapsed .sidepanel-item-initial{display:inline;}
+ .sidepanel-item-initial{font-size:18px;line-height:1;}
+ .sidepanel-item-initial svg{display:block;}
   .sidepanel-badge{display:inline-block;background:var(--danger);color:var(--white);font-size:9px;font-weight:600;padding:1px 6px;border-radius:8px;line-height:1.4;}
   .sidepanel.collapsed .sidepanel-badge{position:absolute;top:6px;right:10px;padding:0;min-width:7px;width:7px;height:7px;font-size:0;border-radius:50%;}
   .content-area{flex:1;min-width:0;}
@@ -593,45 +595,45 @@
     </div>
     <nav class="sidepanel-nav">
       <div class="sidepanel-item active" id="tab-stock" onclick="showPanel('stock')">
-        <span class="sidepanel-item-initial">I</span>
+        <span class="sidepanel-item-initial"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span>
         <span class="sidepanel-item-label">Inventario Stock</span>
         <span class="sidepanel-badge" id="badge-stock" style="display:none">0</span>
       </div>
       <div class="sidepanel-item" id="tab-calibracion" onclick="showPanel('calibracion')">
-        <span class="sidepanel-item-initial">E</span>
+        <span class="sidepanel-item-initial"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="8" width="20" height="8" rx="1"/><path d="M6 8v4M10 8v3M14 8v4M18 8v3"/></svg></span>
         <span class="sidepanel-item-label">Equipos y Calibración</span>
         <span class="sidepanel-badge" id="badge-cal" style="display:none">0</span>
       </div>
       <div class="sidepanel-item" id="tab-software" onclick="showPanel('software')">
-        <span class="sidepanel-item-initial">S</span>
+        <span class="sidepanel-item-initial"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/></svg></span>
         <span class="sidepanel-item-label">Gestor de Software</span>
       </div>
       <div class="sidepanel-item" id="tab-bancos" onclick="showPanel('bancos')">
-        <span class="sidepanel-item-initial">B</span>
+        <span class="sidepanel-item-initial"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M6 21V5a2 2 0 0 1 2-2h10M14 3v10M11 13h6"/><rect x="12" y="16.5" width="4" height="4.5"/></svg></span>
         <span class="sidepanel-item-label">Bancos de Ensayo</span>
       </div>
       <div class="sidepanel-item" id="tab-digital" onclick="showPanel('digital')">
-        <span class="sidepanel-item-initial">D</span>
+        <span class="sidepanel-item-initial"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></span>
         <span class="sidepanel-item-label">Digital Tools</span>
       </div>
       <div class="sidepanel-item" id="tab-benchmarking" onclick="showPanel('benchmarking')">
-        <span class="sidepanel-item-initial">A</span>
+        <span class="sidepanel-item-initial"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4 19a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-6-10V3"/><path d="M7 15h10"/></svg></span>
         <span class="sidepanel-item-label">Test Management</span>
       </div>
       <div class="sidepanel-item" id="tab-noticias" onclick="showPanel('noticias')">
-        <span class="sidepanel-item-initial">N</span>
+        <span class="sidepanel-item-initial"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h13v16H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v10a2 2 0 0 1-2 2M7 8h7M7 12h7M7 16h4"/></svg></span>
         <span class="sidepanel-item-label">Noticias</span>
       </div>
       <div class="sidepanel-item" id="tab-enchufes" onclick="showPanel('enchufes')">
-        <span class="sidepanel-item-initial">F</span>
+        <span class="sidepanel-item-initial"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10.6"/><circle cx="12" cy="12" r="2.3"/><path d="M9.8 11.2C9.2 9.4 7.8 8.8 5.7 8.4C5.5 6 7.7 4.2 10.2 4.4C12.4 4.6 13.6 7.6 14 10.7"/><path d="M9.8 11.2C9.2 9.4 7.8 8.8 5.7 8.4C5.5 6 7.7 4.2 10.2 4.4C12.4 4.6 13.6 7.6 14 10.7" transform="rotate(120 12 12)"/><path d="M9.8 11.2C9.2 9.4 7.8 8.8 5.7 8.4C5.5 6 7.7 4.2 10.2 4.4C12.4 4.6 13.6 7.6 14 10.7" transform="rotate(240 12 12)"/></svg></span>
         <span class="sidepanel-item-label">Fans</span>
       </div>
       <div class="sidepanel-item" id="tab-oficina" onclick="showPanel('oficina')">
-        <span class="sidepanel-item-initial">O</span>
+        <span class="sidepanel-item-initial"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 8h2M13 8h2M9 12h2M13 12h2M10 21v-4h4v4"/></svg></span>
         <span class="sidepanel-item-label">Office</span>
       </div>
       <div class="sidepanel-item" id="tab-usuarios" onclick="showPanel('usuarios')" style="display:none">
-        <span class="sidepanel-item-initial">U</span>
+        <span class="sidepanel-item-initial"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.5 0 4 2 4 5"/></svg></span>
         <span class="sidepanel-item-label">Usuarios</span>
       </div>
     </nav>
