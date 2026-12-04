@@ -7725,7 +7725,7 @@ function usuariosCargar() {
       usuariosLista.forEach(function (u, i) {
         var activo = u.activo !== false;
         html += '<tr>' +
-          '<td>' + usrEsc(u.usuario) + '</td>' +
+          '<td>' + usrEsc(u.usuario.charAt(0).toUpperCase() + u.usuario.slice(1)) + '</td>' +
           '<td><select class="form-input" style="padding:5px 8px;font-size:12px;" onchange="usuariosCambiarRol(' + i + ', this.value)">' +
             '<option value="guest"' + (u.rol === 'guest' ? ' selected' : '') + '>guest</option>' +
             '<option value="user"' + (u.rol === 'user' ? ' selected' : '') + '>user</option>' +
