@@ -248,8 +248,16 @@ claude
 - [ ] Scripts Python como Digital Tools (Rommel debe pasar los scripts).
 - [ ] Pantalla táctil en el laboratorio (Raspberry Pi + teclado virtual onboard).
 - [ ] Control de ventiladores Sonoff S60TPF (hardware pendiente de conectar al WiFi).
-- [ ] Agente de voz físico (Raspberry Pi 3A+ + Whisplay HAT — configuración pendiente).
 - [ ] Autenticación Netlify Identity con bloqueo optimista para 15 usuarios.
+
+#### Agente de voz físico (Raspberry Pi 3A+ + Whisplay HAT) — ver [raspi-voice/README.md](../raspi-voice/README.md)
+
+- [x] Reconocimiento y voz en español, avatar de ojos con expresiones por estado, respuestas pregrabadas sin delay.
+- [x] Scripts versionados en `raspi-voice/`, secretos movidos a `.env` en la Pi (ya no hay tokens en el código).
+- [x] Reactivado `netlify_poll.py` como servicio — el panel web de Fans ya refleja/controla la Pi real de nuevo.
+- [ ] Webhook "StoxAI - Voice Agent" en n8n (reusa la lógica Claude+tools del bot de Telegram) — bloqueado, falta acceso a n8n.
+- [ ] STT en la nube (Groq Whisper) para preguntas libres de Stock/Equipos, más allá de los comandos de ventiladores.
+- [ ] Reproducción de canciones (baja prioridad).
 
 ### 🟢 Hardware pendiente de comprar/configurar
 
