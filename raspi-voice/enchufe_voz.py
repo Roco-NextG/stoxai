@@ -22,6 +22,11 @@ HA_TOKEN = os.environ["HA_TOKEN"]
 GROQ_API_KEY = os.environ["GROQ_API_KEY"]
 GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 
+# --- Cerebro de voz (glab-api: Claude + tools sobre Stock/Equipos, via los webhooks de n8n ya existentes) ---
+GLAB_VOICE_URL = os.environ["GLAB_VOICE_URL"]
+GLAB_API_KEY = os.environ["GLAB_API_KEY"]
+LIVE_TTS_PATH = "/tmp/live_reply.wav"
+
 PLUGS = {
     "ventilador uno": "switch.wharehouse_fan1",
     "ventilador dos": "switch.wharehouse_fan2",
@@ -332,9 +337,7 @@ def recognize_command():
     return result.get("text", "").strip()
 
 def recognize_free_form(wav_path):
-    """Transcripcion libre con Groq Whisper, para lo que no sea un comando de ventilador.
-    Por ahora solo transcribe (para confirmar el pipeline) - responder preguntas reales
-    de Stock/Equipos queda para cuando conectemos el webhook de n8n (Fase 2-4)."""
+    """Transcripcion libre con Groq Whisper, para lo que no sea un comando de ventilador."""
     try:
         with open(wav_path, "rb") as f:
             files = {"file": (os.path.basename(wav_path), f, "audio/wav")}
@@ -348,6 +351,23 @@ def recognize_free_form(wav_path):
         print("Error llamando a Groq:", e)
     return ""
 
+def query_voice_brain(text):
+    """Pregunta/accion de Stock o Equipos: Claude+tools en glab-api, sobre los webhooks de n8n
+    ya existentes (los mismos que usa el bot de Telegram) y la Postgres de equipos/calibraciones."""
+    try:
+        r = requests.post(
+            GLAB_VOICE_URL,
+            headers={"x-api-key": GLAB_API_KEY, "Content-Type": "application/json"},
+            json={"text": text},
+            timeout=25
+        )
+        if r.status_code == 200:
+            return r.json().get("reply", "No tengo una respuesta para eso."), True
+        print(f"voice-brain error: status={r.status_code} body={r.text[:200]}")
+    except Exception as e:
+        print("Error llamando al asistente de stock/equipos:", e)
+    return None, False
+
 # --- Voz (confirmacion, pre-generada con generate_responses.py) ---
 def speak(response_key, ok=True, caption=""):
     wav_path = os.path.join(RESPONSES_DIR, f"{response_key}.wav")
@@ -356,6 +376,29 @@ def speak(response_key, ok=True, caption=""):
     proc.wait()
     _stop_animation()
     draw_result(caption, ok=ok)
+
+def speak_dynamic(text):
+    """Como speak(), pero sintetizando el texto en el momento (no hay audio pregrabado posible
+    para una respuesta libre de Claude). Usa un proceso aparte para no cargar el modelo de Piper
+    en el servicio principal (RAM muy ajustada en esta Pi)."""
+    ok = True
+    try:
+        subprocess.run(
+            ["python3", "/home/raspi002/speak_live.py", text, LIVE_TTS_PATH],
+            timeout=20, check=True, capture_output=True
+        )
+    except Exception as e:
+        print("Error sintetizando voz en vivo:", e)
+        ok = False
+
+    draw_talking(ok, text)
+    if ok:
+        proc = subprocess.Popen(["paplay", "--device=alsa_output.platform-sound.stereo-fallback", LIVE_TTS_PATH])
+        proc.wait()
+    else:
+        time.sleep(1)
+    _stop_animation()
+    draw_result(text, ok=ok)
 
 # --- Home Assistant ---
 def call_ha(entity_id, turn_on):
@@ -417,8 +460,13 @@ def on_button_press():
             free_text = recognize_free_form(REC_WAV)
             if free_text:
                 print("Libre (Groq):", repr(free_text))
-                board.set_rgb(255, 180, 0)
-                speak("libre_no_implementado", ok=False, caption=free_text)
+                reply, ok = query_voice_brain(free_text)
+                if ok:
+                    board.set_rgb(0, 180, 255)
+                    speak_dynamic(reply)
+                else:
+                    board.set_rgb(255, 120, 0)
+                    speak("error_voice_brain", ok=False, caption="error de conexion")
             else:
                 board.set_rgb(255, 0, 0)
                 speak("no_entendido", ok=False, caption="no entendido")

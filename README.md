@@ -252,11 +252,12 @@ claude
 
 #### Agente de voz físico (Raspberry Pi 3A+ + Whisplay HAT) — ver [raspi-voice/README.md](../raspi-voice/README.md)
 
-- [x] Reconocimiento y voz en español, avatar de ojos animado (parpadeo, cejas asimétricas, boca al hablar, rebote de "aterrizaje", LED respirando) con expresiones por estado, respuestas pregrabadas sin delay.
+- [x] Reconocimiento y voz en español para los 10 ventiladores reales, avatar de ojos animado (parpadeo, cejas asimétricas, boca al hablar, rebote de "aterrizaje", LED respirando) con expresiones por estado, respuestas pregrabadas sin delay.
 - [x] Scripts versionados en `raspi-voice/`, secretos movidos a `.env` en la Pi (ya no hay tokens en el código).
 - [x] Reactivado `netlify_poll.py` como servicio — el panel web de Fans ya refleja/controla la Pi real de nuevo.
-- [x] STT en la nube (Groq Whisper) conectado para lo que no sea un comando de ventilador — transcribe y lo confirma, pero todavía no responde preguntas reales (falta el webhook de abajo).
-- [ ] Webhook "StoxAI - Voice Agent" en n8n (reusa la lógica Claude+tools del bot de Telegram) para que la transcripción libre responda Stock/Equipos de verdad — bloqueado, falta acceso a n8n.
+- [x] Preguntas libres de Stock/Equipos por voz: Groq Whisper transcribe → nuevo endpoint `POST /api/voice/query` en `glab-api` (Claude + tools sobre los webhooks de n8n ya existentes y la Postgres de equipos) responde de verdad → se sintetiza y se habla. No se usó el workflow de Telegram en n8n (seguimos sin acceso), se construyó el mismo tipo de lógica directamente en `glab-api`.
+- [ ] Reusar la lógica real del bot de Telegram en n8n en vez de la versión propia en `glab-api`, si se consigue acceso a n8n (para no mantener dos "cerebros").
+- [ ] Acelerar la síntesis de voz dinámica (~15-20s hoy, limitado por la RAM de la Pi).
 - [ ] Reproducción de canciones (baja prioridad).
 
 ### 🟢 Hardware pendiente de comprar/configurar
