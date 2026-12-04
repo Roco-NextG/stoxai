@@ -4751,7 +4751,7 @@ function abrirTarjetaDrawer(id) {
 function rellenarDrawerConDraft() {
   document.getElementById('kt-titulo').value = kanbanTarjetaDraft.titulo;
   document.getElementById('kt-titulo').style.borderColor = '';
-  document.getElementById('kt-responsable').value = kanbanTarjetaDraft.responsable;
+  ganttRellenarResponsables(kanbanTarjetaDraft.responsable);
   document.getElementById('kt-fecha').value = kanbanTarjetaDraft.fecha_inicio ? String(kanbanTarjetaDraft.fecha_inicio).slice(0, 10) : '';
   document.getElementById('kt-duracion').value = (kanbanTarjetaDraft.duracion_dias != null ? kanbanTarjetaDraft.duracion_dias : '');
   ganttActualizarPosicion();
@@ -4953,6 +4953,35 @@ function ganttAplicarDesplazadas(d) {
   renderKanbanBoard();
   if (document.getElementById('kanban-gantt')) renderKanbanGantt();
   showToast('Se han desplazado ' + lista.length + ' test(s); se avisa a sus responsables');
+}
+
+
+// ---- Responsable: desplegable con las cuentas de rol user ----
+var kanbanResponsables = null; // nombres de usuario; null = sin cargar
+var kanbanResponsablesCargando = false;
+function ganttRellenarResponsables(valor) {
+  var sel = document.getElementById('kt-responsable');
+  if (!sel) return;
+  var actual = (valor == null) ? '' : String(valor);
+  var lista = kanbanResponsables || [];
+  var html = '<option value="">-- Sin responsable --</option>';
+  var hay = false;
+  lista.forEach(function(u) {
+    if (u === actual) hay = true;
+    html += '<option value="' + ganttEsc(u) + '">' + ganttEsc(u.charAt(0).toUpperCase() + u.slice(1)) + '</option>';
+  });
+  if (actual && !hay) html += '<option value="' + ganttEsc(actual) + '">' + ganttEsc(actual) + ' (anterior)</option>';
+  sel.innerHTML = html;
+  sel.value = actual;
+  if (kanbanResponsables === null && !kanbanResponsablesCargando) {
+    kanbanResponsablesCargando = true;
+    fetch('/api/responsables').then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
+      kanbanResponsablesCargando = false;
+      if (!d || !d.responsables) return;
+      kanbanResponsables = d.responsables.map(function(x) { return x.usuario; });
+      if (typeof kanbanTarjetaDraft !== 'undefined' && kanbanTarjetaDraft) ganttRellenarResponsables(kanbanTarjetaDraft.responsable);
+    }).catch(function() { kanbanResponsablesCargando = false; });
+  }
 }
 
 function guardarCambiosTarjeta() {
@@ -7362,7 +7391,7 @@ setInterval(loadNoticias, 30000);
   <div class="kanban-drawer-body">
     <div class="form-group"><label class="form-label">Título <span style="color:var(--danger);">*</span></label><input class="form-input" id="kt-titulo" onblur="updateDraftField('titulo', this.value)"></div>
     <div class="form-row">
-      <div class="form-group"><label class="form-label">Responsable</label><input class="form-input" id="kt-responsable" onblur="updateDraftField('responsable', this.value)"></div>
+      <div class="form-group"><label class="form-label">Responsable</label><select class="form-input" id="kt-responsable" onchange="updateDraftField('responsable', this.value)"><option value="">-- Sin responsable --</option></select></div>
       <div class="form-group"><label class="form-label">Fecha inicio</label><input type="date" class="form-input" id="kt-fecha" onblur="updateDraftField('fecha_inicio', this.value)"></div>
     </div>
     <div class="form-group"><label class="form-label">Duraci&oacute;n (d&iacute;as)</label><input type="number" min="1" step="1" class="form-input" id="kt-duracion" onblur="updateDraftField('duracion_dias', this.value)"></div>
