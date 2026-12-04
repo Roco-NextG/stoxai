@@ -5,18 +5,21 @@ from piper import PiperVoice
 VOICE_PATH = "/home/raspi002/piper-voices/es_MX-claude-high.onnx"
 OUT_DIR = "/home/raspi002/responses"
 
-RESPONSES = {
-    "ventilador_uno_on": "Hecho, ventilador uno encendido.",
-    "ventilador_uno_off": "Vale, ventilador uno apagado.",
-    "ventilador_dos_on": "Hecho, ventilador dos encendido.",
-    "ventilador_dos_off": "Vale, ventilador dos apagado.",
+NUMEROS = ["uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez"]
+
+RESPONSES = {}
+for n in NUMEROS:
+    RESPONSES[f"ventilador_{n}_on"] = f"Hecho, ventilador {n} encendido."
+    RESPONSES[f"ventilador_{n}_off"] = f"Vale, ventilador {n} apagado."
+
+RESPONSES.update({
     "todos_on": "Perfecto, todos los ventiladores encendidos.",
     "todos_off": "Perfecto, todos los ventiladores apagados.",
     "error_individual": "Uy, no pude conectar con Home Assistant. Inténtalo de nuevo.",
     "error_todos": "Uy, hubo un problema con los ventiladores. Inténtalo de nuevo.",
     "no_entendido": "No te he entendido bien. ¿Puedes repetirlo?",
     "libre_no_implementado": "Te escuché, pero todavía no sé responder preguntas de stock o equipos. Eso llega pronto.",
-}
+})
 
 os.makedirs(OUT_DIR, exist_ok=True)
 voice = PiperVoice.load(VOICE_PATH)

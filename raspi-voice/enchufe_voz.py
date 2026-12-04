@@ -25,6 +25,14 @@ GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 PLUGS = {
     "ventilador uno": "switch.wharehouse_fan1",
     "ventilador dos": "switch.wharehouse_fan2",
+    "ventilador tres": "switch.wharehouse_fan03",
+    "ventilador cuatro": "switch.wharehouse_fan04",
+    "ventilador cinco": "switch.wharehouse_fan05",
+    "ventilador seis": "switch.wharehouse_fan06",
+    "ventilador siete": "switch.wharehouse_fan07",
+    "ventilador ocho": "switch.wharehouse_fan08",
+    "ventilador nueve": "switch.wharehouse_fan09",
+    "ventilador diez": "switch.wharehouse_fan10",
 }
 
 ON_WORDS = ("encender", "enciende", "prender")
