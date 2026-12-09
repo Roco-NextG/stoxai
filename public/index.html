@@ -6782,13 +6782,13 @@ function dpParseMctbCsv(text) {
 }
 
 function dpComputeMctbCurves(torque, current, speed, voltage, voltageMode, manualVoltage) {
-  var weights = torque.map(function(t) { return 1 / (t + 0.2); });
-  var currentPoly = dpWeightedPolyfit(torque, current, 2, weights);
-  var speedPoly = dpWeightedPolyfit(torque, speed, 1, weights);
+  var unos = torque.map(function() { return 1; });
+  var currentPoly = dpWeightedPolyfit(torque, current, 1, unos);
+  var speedPoly = dpWeightedPolyfit(torque, speed, 1, unos);
 
   var torqueGrid = dpLinspace(0, Math.max.apply(null, torque), 200);
-  var currentFit = torqueGrid.map(function(t) { return dpEvalPoly(currentPoly, t); });
-  var speedFit = torqueGrid.map(function(t) { return dpEvalPoly(speedPoly, t); });
+  var currentFit = torqueGrid.map(function(t) { return Math.max(0, dpEvalPoly(currentPoly, t)); });
+  var speedFit = torqueGrid.map(function(t) { return Math.max(0, dpEvalPoly(speedPoly, t)); });
 
   var voltageFit = voltageMode === 'csv'
     ? torqueGrid.map(function(t) { return dpInterp(t, torque, voltage); })
@@ -6796,7 +6796,7 @@ function dpComputeMctbCurves(torque, current, speed, voltage, voltageMode, manua
 
   var powerFit = torqueGrid.map(function(t, i) { return dpComputePowerDegS(t, speedFit[i]); });
   var electricalPower = currentFit.map(function(c, i) { return voltageFit[i] * c; });
-  var efficiencyFit = electricalPower.map(function(pe, i) { return Math.abs(pe) > 1e-6 ? powerFit[i] / pe : 0; });
+  var efficiencyFit = electricalPower.map(function(pe, i) { return Math.abs(pe) > 1e-6 ? Math.max(0, powerFit[i] / pe) : 0; });
   var idx = dpArgmax(efficiencyFit);
 
   return { torque: torque, current: current, speed: speed, torqueGrid: torqueGrid, currentFit: currentFit, speedFit: speedFit, powerFit: powerFit, efficiencyFit: efficiencyFit, idx: idx };
