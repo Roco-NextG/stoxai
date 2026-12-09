@@ -6786,7 +6786,11 @@ function dpComputeMctbCurves(torque, current, speed, voltage, voltageMode, manua
   var currentPoly = dpWeightedPolyfit(torque, current, 1, unos);
   var speedPoly = dpWeightedPolyfit(torque, speed, 1, unos);
 
-  var torqueGrid = dpLinspace(0, Math.max.apply(null, torque), 200);
+  var torqueMax = Math.max.apply(null, torque);
+  var vb = dpEvalPoly(speedPoly, 0), va = dpEvalPoly(speedPoly, 1) - vb;
+  var torqueFin = torqueMax;
+  if (va < 0 && vb > 0) { var t0 = -vb / va; if (t0 > torqueMax) torqueFin = Math.min(t0, torqueMax * 3); }
+  var torqueGrid = dpLinspace(0, torqueFin, 200);
   var currentFit = torqueGrid.map(function(t) { return Math.max(0, dpEvalPoly(currentPoly, t)); });
   var speedFit = torqueGrid.map(function(t) { return Math.max(0, dpEvalPoly(speedPoly, t)); });
 
