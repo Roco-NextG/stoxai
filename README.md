@@ -12,7 +12,7 @@ StoxAI (también referido como **Glab**) es la plataforma interna que centraliza
 - **Bancos de ensayo**: fichas de banco con fotos y documentos asociados.
 - **Setup guide**: guías de configuración paso a paso, con software y documentos vinculados.
 - **Benchmarking activities (Kanban)**: tablero Kanban para planificar actividades de benchmarking.
-- **Digital tools**: herramientas específicas embebidas (p. ej. calibración de galgas).
+- **Digital tools**: herramientas específicas embebidas (p. ej. calibración de galgas, análisis de logs Beckhoff).
 - **Bot de Telegram**: notificaciones y consultas rápidas contra el sistema.
 
 ### Stack tecnológico
@@ -137,7 +137,11 @@ stoxai/
 ├── public/
 │   ├── index.html                     # Dashboard principal (todo el frontend)
 │   └── tools/
-│       └── calibracion-galgas.html    # Digital tool: calibración de galgas
+│       ├── calibracion-galgas.html    # Digital tool: calibración de galgas
+│       └── beckhoff-analyzer.html     # Digital tool: Swing Door Test Bench Analyzer
+├── glab-api/
+│   ├── routes/beckhoff.js             # Endpoints del analyzer (sin x-api-key, ver beckhoff/README.md)
+│   └── beckhoff/                      # Motor Python (beckhoff_analyzer.py) + wrapper + tests
 ├── netlify/
 │   └── functions/                     # Proxy functions hacia n8n y glab-api
 │       ├── api-stock.js, api-add-stock.js, api-edit-stock.js, ...
@@ -245,7 +249,9 @@ claude
 - [ ] Sección Noticias/Blog con editor rico, soporte HTML, fotos.
 - [ ] Agente IA de noticias por tópicos del departamento.
 - [ ] Mapa 3D del laboratorio en hover de ubicaciones (Stock y Calibración).
-- [ ] Scripts Python como Digital Tools (Rommel debe pasar los scripts).
+- [x] Scripts Python como Digital Tools: primera implementada, Swing Door Test Bench Analyzer
+      (análisis de logs Beckhoff). Ver [glab-api/beckhoff/README.md](glab-api/beckhoff/README.md) —
+      pendiente desplegar al servidor (`npm install` + crear el venv de Python + `pm2 restart`).
 - [ ] Pantalla táctil en el laboratorio (Raspberry Pi + teclado virtual onboard).
 - [ ] Control de ventiladores Sonoff S60TPF (hardware pendiente de conectar al WiFi).
 - [ ] Autenticación Netlify Identity con bloqueo optimista para 15 usuarios.

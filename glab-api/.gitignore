@@ -1,2 +1,5 @@
 node_modules/
 .env
+beckhoff/venv/
+beckhoff/**/__pycache__/
+beckhoff/.pytest_cache/

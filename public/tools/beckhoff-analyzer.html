@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Swing Door Test Bench Analyzer</title>
+<style>
+  :root {
+    --geze-blau: #002364;
+    --geze-gelb: #fddc35;
+    --akzent-blau: #006ee1;
+    --sandgrau: #e0e1da;
+    --sandgrau-hell: #f5f7f5;
+    --white: #ffffff;
+    --sec-2: #767878;
+    --green: #1a7a4a;
+    --danger: #c0392b;
+    --warn: #b8860b;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: -apple-system, 'Inter', sans-serif; background: var(--sandgrau-hell); color: var(--geze-blau); padding: 24px; min-height: 100vh; }
+  .page { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+  .card { background: var(--white); border-radius: 12px; padding: 24px; box-shadow: 0 2px 12px rgba(0,35,100,0.07); border: 0.5px solid var(--sandgrau); }
+  .card-title { font-size: 14px; font-weight: 700; color: var(--geze-blau); margin-bottom: 16px; padding-bottom: 12px; border-bottom: 2px solid var(--geze-gelb); display: flex; align-items: center; gap: 8px; }
+  .step-badge { background: var(--geze-blau); color: var(--geze-gelb); font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 12px; }
+  .form-row { display: flex; gap: 16px; flex-wrap: wrap; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 160px; }
+  .form-label { font-size: 12px; font-weight: 600; color: var(--geze-blau); }
+  .form-label .req { color: var(--danger); }
+  .form-hint { font-size: 11px; color: var(--sec-2); font-style: italic; line-height: 1.4; }
+  .form-input { padding: 9px 12px; border: 1px solid var(--sandgrau); border-radius: 6px; font-size: 13px; font-family: inherit; color: var(--geze-blau); outline: none; transition: border-color 150ms; }
+  .form-input:focus { border-color: var(--akzent-blau); }
+  .form-input.invalid { border-color: var(--danger); }
+  .field-error { font-size: 11px; color: var(--danger); display: none; }
+  .field-error.show { display: block; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  @media (max-width: 700px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+  .btn-primary { background: var(--geze-blau); color: var(--white); border: none; padding: 10px 20px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; transition: background 150ms; }
+  .btn-primary:hover { background: var(--akzent-blau); }
+  .btn-primary:disabled { background: var(--sandgrau-dunkel, #c7c8c1); cursor: not-allowed; }
+  .btn-secondary { background: var(--sandgrau-hell); color: var(--geze-blau); border: 1px solid var(--sandgrau); padding: 10px 20px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .btn-secondary:hover { border-color: var(--akzent-blau); color: var(--akzent-blau); }
+  .btn-secondary.small { padding: 7px 14px; font-size: 12px; }
+
+  .dropzone { border: 1.5px dashed var(--sandgrau-dunkel, #c7c8c1); border-radius: 8px; padding: 28px 16px; text-align: center; cursor: pointer; transition: all 150ms; color: var(--sec-2); }
+  .dropzone:hover, .dropzone.drag { border-color: var(--akzent-blau); color: var(--akzent-blau); background: rgba(0,110,225,0.03); }
+  .dropzone .icon { font-size: 30px; margin-bottom: 6px; }
+  .dropzone .file-name { font-size: 13px; font-weight: 600; color: var(--geze-blau); margin-top: 4px; }
+
+  .loading-box { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px; color: var(--sec-2); }
+  .spinner { width: 34px; height: 34px; border: 3px solid var(--sandgrau); border-top-color: var(--akzent-blau); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .alert { border-radius: 8px; padding: 12px 16px; font-size: 13px; display: flex; gap: 10px; align-items: flex-start; }
+  .alert-error { background: #fdecea; border: 1px solid #f3c6c1; color: var(--danger); }
+  .alert-warn { background: #fdf6e3; border: 1px solid #f0dca0; color: var(--warn); }
+
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .result-header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+  .result-title { font-size: 18px; font-weight: 700; color: var(--geze-blau); }
+  .result-sub { font-size: 12px; color: var(--sec-2); margin-top: 2px; }
+  .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px,1fr)); gap: 12px; margin-top: 16px; }
+  .result-box { background: var(--sandgrau-hell); border: 1px solid var(--sandgrau); border-radius: 8px; padding: 12px 14px; }
+  .result-box-label { font-size: 10px; color: var(--sec-2); margin-bottom: 4px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+  .result-box-value { font-size: 16px; font-weight: 700; color: var(--geze-blau); font-family: monospace; }
+  .result-box-value.highlight { color: var(--green); }
+
+  .tabla-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { background: var(--geze-blau); color: var(--white); padding: 9px 12px; text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; }
+  tbody tr:nth-child(even) { background: var(--sandgrau-hell); }
+  tbody td { padding: 8px 12px; border-bottom: 0.5px solid var(--sandgrau); font-family: monospace; font-size: 12px; }
+  tbody td.signal-name { font-family: inherit; font-weight: 600; }
+
+  .charts-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+  .chart-card-title { font-size: 12px; font-weight: 700; color: var(--geze-blau); margin-bottom: 8px; }
+  .chart-card img { width: 100%; border-radius: 6px; border: 0.5px solid var(--sandgrau); display: block; }
+
+  .downloads-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .downloads-secondary { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .btn-download-all { background: linear-gradient(135deg, var(--geze-blau), #003a9e); color: var(--white); border: none; padding: 13px 26px; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; font-family: inherit; box-shadow: 0 2px 10px rgba(0,35,100,0.2); }
+  .btn-download-all:hover { background: linear-gradient(135deg, var(--akzent-blau), var(--geze-blau)); }
+  .empty-state { text-align: center; padding: 40px; color: var(--sec-2); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- HEADER -->
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+    <div>
+      <div style="font-size:20px;font-weight:700;color:var(--geze-blau);">Swing Door Test Bench Analyzer</div>
+      <div style="font-size:13px;color:var(--sec-2);margin-top:2px;">Análisis de logs de banco de ensayo Beckhoff</div>
+    </div>
+  </div>
+
+  <!-- VISTA: FORMULARIO DE SUBIDA -->
+  <div id="view-upload" class="view active">
+    <div class="card">
+      <div class="card-title"><span class="step-badge">Paso 1</span> Subir log y datos del ensayo</div>
+
+      <div class="grid-2" style="margin-bottom:16px;">
+        <div class="form-group">
+          <label class="form-label">Test name <span class="req">*</span></label>
+          <input class="form-input" type="text" id="in-test-name" placeholder="ej: ED 250 Reverses GR 200kg" maxlength="150">
+          <div class="field-error" id="err-test-name">Introduce el nombre del test.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Product name <span class="req">*</span></label>
+          <input class="form-input" type="text" id="in-product-name" placeholder="ej: GC 350" maxlength="150">
+          <div class="field-error" id="err-product-name">Introduce el nombre del producto.</div>
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-bottom:8px;">
+        <label class="form-label">Archivo de log (CSV) <span class="req">*</span></label>
+        <div class="dropzone" id="dropzone" onclick="document.getElementById('in-file').click()">
+          <div class="icon">📄</div>
+          <div>Haz clic para seleccionar un archivo, o arrástralo aquí</div>
+          <div class="form-hint">CSV separado por ";", hasta 80MB (ej: columnas TestTime, Torque, ...)</div>
+          <div class="file-name" id="file-name-label"></div>
+        </div>
+        <input type="file" id="in-file" accept=".csv" style="display:none;" onchange="onFileChosen(this.files)">
+        <div class="field-error" id="err-file">Selecciona un archivo CSV.</div>
+      </div>
+
+      <div id="upload-alert"></div>
+
+      <div style="margin-top:16px;display:flex;gap:12px;">
+        <button class="btn-primary" id="btn-analyze" onclick="submitAnalysis()">Analizar log</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VISTA: CARGANDO -->
+  <div id="view-loading" class="view">
+    <div class="card">
+      <div class="loading-box">
+        <div class="spinner"></div>
+        <div>Analizando el log... esto tarda solo unos segundos.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VISTA: RESULTADOS -->
+  <div id="view-result" class="view">
+
+    <div class="card">
+      <div class="result-header">
+        <div>
+          <div class="result-title" id="res-title">—</div>
+          <div class="result-sub" id="res-sub">—</div>
+        </div>
+        <button class="btn-secondary" onclick="nuevoAnalisis()">+ Nuevo análisis</button>
+      </div>
+      <div id="raw-counts-alert"></div>
+      <div class="info-grid" id="info-grid"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="step-badge">Resumen</span> Valores clave</div>
+      <div class="tabla-wrap">
+        <table>
+          <thead>
+            <tr><th>Señal</th><th>Unidad</th><th>Mínimo</th><th>Máximo</th><th>Rango</th><th>Media</th></tr>
+          </thead>
+          <tbody id="key-summary-body"></tbody>
+        </table>
+      </div>
+      <div class="result-box" id="energy-box" style="max-width:260px;margin-top:16px;display:none;">
+        <div class="result-box-label">Energía acumulada (final)</div>
+        <div class="result-box-value highlight" id="energy-value">—</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="step-badge">Gráficas</span> Las 4 gráficas del reporte</div>
+      <div class="charts-grid" id="charts-grid"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="step-badge">Descargas</span> Reportes y gráficas</div>
+      <div class="downloads-row">
+        <button class="btn-download-all" onclick="downloadAll()">⬇ Descargar todo (ZIP)</button>
+      </div>
+      <div class="downloads-secondary" id="downloads-charts"></div>
+      <div class="downloads-secondary">
+        <button class="btn-secondary small" onclick="downloadFile('report')">📊 Report (Excel)</button>
+        <button class="btn-secondary small" onclick="downloadFile('detail')">📑 Detail (Excel) — opcional</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// =====================
+// CONFIG
+// =====================
+var API_BASE = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ? 'http://localhost:3001/api/beckhoff'
+  : 'https://stockserver.tail78d0c3.ts.net/glab-api/api/beckhoff';
+
+var CHART_ORDER = ['position_torque', 'temperatures', 'position_speed_acceleration', 'motor_voltage_current'];
+
+// =====================
+// ESTADO
+// =====================
+var selectedFile = null;
+var lastResult = null; // respuesta completa de /analyze
+
+// =====================
+// NAVEGACIÓN
+// =====================
+function showView(name) {
+  document.querySelectorAll('.view').forEach(function (v) { v.classList.remove('active'); });
+  document.getElementById('view-' + name).classList.add('active');
+}
+
+function nuevoAnalisis() {
+  selectedFile = null;
+  lastResult = null;
+  document.getElementById('in-test-name').value = '';
+  document.getElementById('in-product-name').value = '';
+  document.getElementById('in-file').value = '';
+  document.getElementById('file-name-label').textContent = '';
+  document.getElementById('upload-alert').innerHTML = '';
+  clearFieldErrors();
+  showView('upload');
+}
+
+// =====================
+// FORMULARIO / SUBIDA
+// =====================
+function onFileChosen(files) {
+  if (!files || !files.length) return;
+  selectedFile = files[0];
+  document.getElementById('file-name-label').textContent = selectedFile.name;
+}
+
+(function setupDropzone() {
+  var dz = document.getElementById('dropzone');
+  dz.addEventListener('dragover', function (e) { e.preventDefault(); dz.classList.add('drag'); });
+  dz.addEventListener('dragleave', function () { dz.classList.remove('drag'); });
+  dz.addEventListener('drop', function (e) {
+    e.preventDefault();
+    dz.classList.remove('drag');
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      onFileChosen(e.dataTransfer.files);
+    }
+  });
+})();
+
+function clearFieldErrors() {
+  ['err-test-name', 'err-product-name', 'err-file'].forEach(function (id) {
+    document.getElementById(id).classList.remove('show');
+  });
+  ['in-test-name', 'in-product-name'].forEach(function (id) {
+    document.getElementById(id).classList.remove('invalid');
+  });
+}
+
+function showAlert(containerId, type, message) {
+  document.getElementById(containerId).innerHTML =
+    '<div class="alert alert-' + type + '" style="margin-top:12px;">' +
+    (type === 'error' ? '⚠️' : '⚡') + '<span>' + escapeHtml(message) + '</span></div>';
+}
+
+function escapeHtml(s) {
+  var div = document.createElement('div');
+  div.textContent = s == null ? '' : String(s);
+  return div.innerHTML;
+}
+
+function submitAnalysis() {
+  clearFieldErrors();
+  document.getElementById('upload-alert').innerHTML = '';
+
+  var testName = document.getElementById('in-test-name').value.trim();
+  var productName = document.getElementById('in-product-name').value.trim();
+  var ok = true;
+
+  if (!testName) {
+    document.getElementById('err-test-name').classList.add('show');
+    document.getElementById('in-test-name').classList.add('invalid');
+    ok = false;
+  }
+  if (!productName) {
+    document.getElementById('err-product-name').classList.add('show');
+    document.getElementById('in-product-name').classList.add('invalid');
+    ok = false;
+  }
+  if (!selectedFile) {
+    document.getElementById('err-file').classList.add('show');
+    ok = false;
+  } else if (!/\.csv$/i.test(selectedFile.name)) {
+    showAlert('upload-alert', 'error', 'El archivo debe ser un CSV (.csv).');
+    ok = false;
+  } else if (selectedFile.size > 80 * 1024 * 1024) {
+    showAlert('upload-alert', 'error', 'El archivo supera el tamaño máximo permitido (80MB).');
+    ok = false;
+  }
+  if (!ok) return;
+
+  var formData = new FormData();
+  formData.append('file', selectedFile);
+  formData.append('test_name', testName);
+  formData.append('product_name', productName);
+
+  showView('loading');
+
+  fetch(API_BASE + '/analyze', { method: 'POST', body: formData })
+    .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
+    .then(function (res) {
+      if (!res.ok || !res.data || res.data.success === false) {
+        showView('upload');
+        showAlert('upload-alert', 'error', (res.data && res.data.message) || 'No se pudo analizar el archivo.');
+        return;
+      }
+      lastResult = res.data;
+      renderResult(lastResult);
+      showView('result');
+    })
+    .catch(function () {
+      showView('upload');
+      showAlert('upload-alert', 'error', 'Error de conexión con el servidor de análisis.');
+    });
+}
+
+// =====================
+// RESULTADOS
+// =====================
+function renderResult(data) {
+  document.getElementById('res-title').textContent = data.product_name + ' — ' + data.test_name;
+  document.getElementById('res-sub').textContent =
+    'Archivo: ' + data.file_name + ' · Analizado: ' + new Date(data.analyzed_at).toLocaleString('es-ES');
+
+  var rawAlert = document.getElementById('raw-counts-alert');
+  if (data.raw_counts_warning) {
+    rawAlert.innerHTML = '<div class="alert alert-warn" style="margin-top:14px;">⚠️<span>' +
+      'Torque looks like raw counts, not Nm. Check the acquisition system configuration.' +
+      '</span></div>';
+  } else {
+    rawAlert.innerHTML = '';
+  }
+
+  var meta = data.meta || {};
+  var infoGrid = document.getElementById('info-grid');
+  var boxes = [
+    ['Filas', meta.rows != null ? meta.rows.toLocaleString('es-ES') : '—'],
+    ['Duración', meta.duration_s != null ? meta.duration_s.toFixed(1) + ' s' : '—'],
+    ['Ciclos registrados', meta.cycles_recorded != null ? meta.cycles_recorded : '—'],
+    ['Inicio del test', meta.test_start || '—'],
+    ['Fin del test', meta.test_end || '—']
+  ];
+  infoGrid.innerHTML = boxes.map(function (b) {
+    return '<div class="result-box"><div class="result-box-label">' + b[0] + '</div>' +
+      '<div class="result-box-value" style="font-size:14px;">' + escapeHtml(b[1]) + '</div></div>';
+  }).join('');
+
+  var tbody = document.getElementById('key-summary-body');
+  var rows = data.key_summary || [];
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Sin valores clave disponibles.</td></tr>';
+  } else {
+    tbody.innerHTML = rows.map(function (r) {
+      return '<tr>' +
+        '<td class="signal-name">' + escapeHtml(r.Signal) + '</td>' +
+        '<td>' + escapeHtml(r.Unit) + '</td>' +
+        '<td>' + fmtNum(r.Minimum) + '</td>' +
+        '<td>' + fmtNum(r.Maximum) + '</td>' +
+        '<td>' + fmtNum(r.Range) + '</td>' +
+        '<td>' + fmtNum(r.Mean) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  var energyBox = document.getElementById('energy-box');
+  if (data.energy_final_wh != null) {
+    energyBox.style.display = 'block';
+    document.getElementById('energy-value').textContent = fmtNum(data.energy_final_wh) + ' Wh';
+  } else {
+    energyBox.style.display = 'none';
+  }
+
+  var chartTitles = data.chart_titles || {};
+  var chartsGrid = document.getElementById('charts-grid');
+  var downloadsCharts = document.getElementById('downloads-charts');
+  var chartHtml = '';
+  var dlHtml = '';
+  CHART_ORDER.forEach(function (name) {
+    var b64 = data.charts && data.charts[name];
+    if (!b64) return;
+    chartHtml += '<div class="chart-card">' +
+      '<div class="chart-card-title">' + escapeHtml(chartTitles[name] || name) + '</div>' +
+      '<img src="data:image/png;base64,' + b64 + '" alt="' + escapeHtml(chartTitles[name] || name) + '">' +
+      '</div>';
+    dlHtml += '<button class="btn-secondary small" onclick="downloadFile(\'chart\',\'' + name + '\')">⬇ ' +
+      escapeHtml(chartTitles[name] || name) + '</button>';
+  });
+  chartsGrid.innerHTML = chartHtml || '<div class="empty-state">No hay gráficas disponibles para este análisis.</div>';
+  downloadsCharts.innerHTML = dlHtml;
+}
+
+function fmtNum(v) {
+  if (v == null || isNaN(v)) return '—';
+  return Number(v).toLocaleString('es-ES', { maximumFractionDigits: 3 });
+}
+
+// =====================
+// DESCARGAS (desde el resultado cacheado, sin reanalizar)
+// =====================
+function downloadFile(kind, chartName) {
+  if (!lastResult) return;
+  var path = kind === 'chart'
+    ? '/download/' + lastResult.job_id + '/chart/' + chartName
+    : '/download/' + lastResult.job_id + '/' + kind;
+  window.open(API_BASE + path, '_blank');
+}
+
+function downloadAll() {
+  if (!lastResult) return;
+  window.open(API_BASE + '/download/' + lastResult.job_id + '/all', '_blank');
+}
+</script>
+</body>
+</html>
