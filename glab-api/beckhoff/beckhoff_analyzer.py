@@ -490,12 +490,12 @@ class Result:
                 ("Torque K (Nm/count)", self.meta["torque_k_Nm_per_count"] or ""),
                 ("Torque offset (Nm)", self.meta["torque_offset_Nm"] if self.meta["torque_k_Nm_per_count"] else ""),
             ], columns=["Item", "Value"])
-            info.to_excel(xw, "Summary", index=False)
+            info.to_excel(xw, sheet_name="Summary", index=False)
             start = len(info) + 3
             ws = xw.sheets["Summary"]
             ws.write(start - 1, 0, "Key values", bold)
             self.key_summary[["Signal", "Unit", "Minimum", "Maximum", "Range", "Mean"]].to_excel(
-                xw, "Summary", index=False, startrow=start, float_format="%.3f")
+                xw, sheet_name="Summary", index=False, startrow=start, float_format="%.3f")
             if "EnergyConsumptionAcc" in self.df.columns:
                 e = self.df["EnergyConsumptionAcc"].dropna()
                 if len(e):
@@ -516,12 +516,12 @@ class Result:
                 ("Test name", self.cfg.test_name or ""),
                 ("Product name", self.cfg.product_name or ""),
             ], columns=["Item", "Value"])
-            info.to_excel(xw, "Info", index=False)
+            info.to_excel(xw, sheet_name="Info", index=False)
             xw.sheets["Info"].set_column(0, 1, 28)
-            self.summary.to_excel(xw, "Statistics", index=False, float_format="%.3f")
-            self.cycles.to_excel(xw, "Cycles", index=False, float_format="%.3f")
+            self.summary.to_excel(xw, sheet_name="Statistics", index=False, float_format="%.3f")
+            self.cycles.to_excel(xw, sheet_name="Cycles", index=False, float_format="%.3f")
             if self.envelope is not None:
-                self.envelope.to_excel(xw, "Torque_envelope", index=False, float_format="%.3f")
+                self.envelope.to_excel(xw, sheet_name="Torque_envelope", index=False, float_format="%.3f")
             for ws in xw.sheets.values():
                 ws.set_column(0, 25, 18); ws.freeze_panes(1, 0)
 
