@@ -1,0 +1,20 @@
+# /etc/systemd/system/enchufe.service
+[Unit]
+Description=Control del enchufe Sonoff con boton Whisplay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=raspi002
+WorkingDirectory=/home/raspi002
+EnvironmentFile=/home/raspi002/.env
+ExecStart=/usr/bin/python3 /home/raspi002/enchufe_voz.py
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=PULSE_RUNTIME_PATH=/run/user/1000/pulse
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

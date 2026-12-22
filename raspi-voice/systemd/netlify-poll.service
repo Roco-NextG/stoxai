@@ -1,0 +1,18 @@
+# /etc/systemd/system/netlify-poll.service
+[Unit]
+Description=Polling de comandos Fans desde Netlify hacia Home Assistant
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=raspi002
+WorkingDirectory=/home/raspi002
+EnvironmentFile=/home/raspi002/.env
+ExecStart=/usr/bin/python3 /home/raspi002/netlify_poll.py
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
